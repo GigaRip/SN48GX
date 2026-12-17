@@ -27,8 +27,7 @@ Packages/
 timeline.xctimeline
 playground.xcworkspace
 
-# HP's ROMs are not ours to redistribute. The reference photographs are kept locally too.
+# Reference material kept locally.
 gxrom-*
 sxrom-*
-*.rom
 sn-48gx-documentation/

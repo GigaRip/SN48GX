@@ -4,13 +4,15 @@ A macOS emulator of the Hewlett-Packard HP 48GX graphing calculator, written in 
 
 ![The SN-48GX showing the MTH menu with three numbers on the stack](Screenshots/front.png)
 
-It emulates the calculator's Saturn processor and the hardware around it, and runs HP's own ROM. The ROM is HP's copyright and is not included. SN-48GX is not a product of, or affiliated with, Hewlett-Packard.
+It emulates the calculator's Saturn processor and the hardware around it, and runs HP's own ROM, which is built in. SN-48GX is not a product of, or affiliated with, Hewlett-Packard.
 
 ## Using it
 
-The first launch asks for an HP 48GX ROM: a 512K image, or a zip archive of one. Versions K, L, M, P and R all work. A copy is kept in `~/Library/Application Support/SN-48GX` with the calculator's memory, which is saved every 30 seconds and on quitting.
+The calculator's memory is saved every 30 seconds and on quitting, in `~/Library/Application Support/SN-48GX`.
 
-Right-click the case to choose another ROM, reset the calculator, turn on the key click, or quit. Changing to a different ROM version starts with empty memory.
+Right-click the case to choose another ROM, reset the calculator, turn on the key click, or quit.
+
+The built-in ROM is version R. To match a calculator with a different one, choose a 512K image of it, or a zip archive of one. Versions K, L, M and P also work. Changing to a different version starts with empty memory.
 
 | Mac key | Calculator key |
 |---|---|
@@ -30,7 +32,7 @@ xcodebuild -project SN48GX.xcodeproj -scheme SN48GX -derivedDataPath build build
 xcodebuild -project SN48GX.xcodeproj -scheme SN48GX -derivedDataPath build test
 ```
 
-The tests that run a ROM are skipped unless the archives `gxrom-k.zip` to `gxrom-r.zip` are in `../sn-48gx-documentation`.
+The test of the other ROM versions is skipped unless the archives `gxrom-k.zip` to `gxrom-p.zip` are in `../sn-48gx-documentation`.
 
 ## Not emulated or tested
 
@@ -44,6 +46,7 @@ The tests that run a ROM are skipped unless the archives `gxrom-k.zip` to `gxrom
 |---|---|
 | `SN48GX/Saturn.swift` | The processor |
 | `SN48GX/Hardware.swift` | Memory, timers, keyboard and display registers |
+| `SN48GX/HP48GX-R.rom` | HP's ROM, version R |
 | `SN48GX/ROM.swift`, `Storage.swift` | Reading a ROM, and what is kept between launches |
 | `SN48GX/CalculatorModel.swift` | Runs the machine in real time and joins it to the face |
 | `SN48GXTests/` | Processor tests, and whole-machine tests that run the ROMs |
@@ -55,3 +58,16 @@ The tests that run a ROM are skipped unless the archives `gxrom-k.zip` to `gxrom
 | `SN48GX/Grain.swift`, `Palette.swift` | The case texture and the colours |
 | `SN48GX/CalculatorView.swift` | Puts the front together; menu, dragging and Mac keyboard |
 | `Tools/make-screenshots.swift` | Regenerates the screenshot |
+
+## License
+
+Licensed under either of:
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or
+  <http://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or
+  <http://opensource.org/licenses/MIT>)
+
+at your option.
+
+These licenses do not cover `SN48GX/HP48GX-R.rom`, which is copyright Hewlett-Packard. [hpcalc.org](https://www.hpcalc.org/details/4368) reports that HP began allowing it to be downloaded in 2000.

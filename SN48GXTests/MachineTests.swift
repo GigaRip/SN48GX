@@ -10,8 +10,8 @@
 import XCTest
 @testable import SN48GX
 
-/// The whole machine running HP's ROMs. They aren't in this repository, so these tests are
-/// skipped unless the archives are in `sn-48gx-documentation` beside it.
+/// The whole machine running HP's ROMs. Only version R is in this repository, so the test of
+/// the others is skipped unless their archives are in `sn-48gx-documentation` beside it.
 final class MachineTests: XCTestCase {
     private final class Machine {
         let processor: Saturn
@@ -60,6 +60,7 @@ final class MachineTests: XCTestCase {
     }
 
     private func rom(_ version: String) throws -> ROM {
+        if version == "R" { return try XCTUnwrap(Storage.builtInROM) }
         let archive = Self.archives.appending(path: "gxrom-\(version.lowercased()).zip")
         try XCTSkipUnless(FileManager.default.fileExists(atPath: archive.path), "No ROM to test with.")
         return try Storage.adoptROM(from: archive)
@@ -81,6 +82,12 @@ final class MachineTests: XCTestCase {
             XCTAssertEqual(machine.levelOne, "1:       3.14159292035", version)
             XCTAssertNil(machine.processor.unknownInstruction)
         }
+    }
+
+    func testStartsWithTheBuiltInROMUnlessAnotherIsChosen() throws {
+        XCTAssertEqual(Storage.loadROM()?.version, "R")
+        _ = try rom("K")
+        XCTAssertEqual(Storage.loadROM()?.version, "K")
     }
 
     func testArithmetic() throws {

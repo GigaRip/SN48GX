@@ -23,7 +23,6 @@ final class CalculatorModel {
     private(set) var annunciators: Hardware.Annunciators = []
     /// Keys now down, whether by the mouse or on the Mac keyboard.
     private(set) var heldKeys: Set<Key> = []
-    private(set) var hasROM = false
     /// Why the last ROM chosen can't be used.
     var problem: String?
 
@@ -40,7 +39,7 @@ final class CalculatorModel {
         self.screen = screen
     }
 
-    /// The calculator as it was left, if a ROM has been chosen before.
+    /// The calculator as it was left, or a new one.
     static func restored() -> CalculatorModel {
         let model = CalculatorModel()
         if let rom = Storage.loadROM() { model.start(rom) }
@@ -73,7 +72,6 @@ final class CalculatorModel {
         let hardware = Hardware(rom: rom, state: memory?.hardware ?? Hardware.State())
         processor = Saturn(hardware: hardware, state: memory?.processor ?? Saturn.State())
         romVersion = rom.version
-        hasROM = true
         keyEvents = []
         // The first frame makes up the time since it was saved, which keeps its clock right.
         lastFrame = memory?.date ?? Date()
@@ -132,11 +130,11 @@ final class CalculatorModel {
     func keyDown(_ key: Key) {
         guard heldKeys.insert(key).inserted else { return }
         KeySound.shared.play()
-        if hasROM { keyEvents.append((key, true)) }
+        if processor != nil { keyEvents.append((key, true)) }
     }
 
     func keyUp(_ key: Key) {
-        guard heldKeys.remove(key) != nil, hasROM else { return }
+        guard heldKeys.remove(key) != nil, processor != nil else { return }
         keyEvents.append((key, false))
     }
 }

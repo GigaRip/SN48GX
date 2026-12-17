@@ -44,7 +44,6 @@ struct CalculatorView: View {
             Divider()
             Button("Choose ROM…") { model.chooseROM() }
             Button("Reset Calculator") { model.reset() }
-                .disabled(!model.hasROM)
             Divider()
             Button("Quit SN-48GX") { NSApp.terminate(nil) }
         }

@@ -10,7 +10,7 @@
 import Foundation
 
 /// The files kept between launches, in the user's Application Support folder: a private
-/// copy of the ROM they chose, and the calculator's memory.
+/// copy of the ROM if they chose their own, and the calculator's memory.
 enum Storage {
     /// Everything needed to carry on where the calculator left off.
     struct Memory: Codable {
@@ -26,8 +26,16 @@ enum Storage {
     private static var romFile: URL { folder.appending(path: "rom") }
     private static var memoryFile: URL { folder.appending(path: "memory.plist") }
 
+    /// The ROM the user chose, or else the one built into the app.
     static func loadROM() -> ROM? {
-        (try? Data(contentsOf: romFile)).flatMap { try? ROM(data: $0) }
+        (try? Data(contentsOf: romFile)).flatMap { try? ROM(data: $0) } ?? builtInROM
+    }
+
+    /// HP's version R, the last one made.
+    static var builtInROM: ROM? {
+        Bundle.main.url(forResource: "HP48GX-R", withExtension: "rom")
+            .flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? ROM(data: $0) }
     }
 
     /// Reads a ROM image, or a zip archive holding one, and keeps a copy.
