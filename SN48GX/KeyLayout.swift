@@ -66,8 +66,8 @@ enum Metrics {
     static let stepY: CGFloat = 352.5
 
     static let recess = CGRect(x: 27, y: 66, width: 314, height: 196)
-    /// The memory size printed under the emblem, with room around it to click.
-    static let memoryLabel = CGRect(x: 280, y: 51, width: 59, height: 14)
+    /// The emblem and the memory size printed under it, which are clicked as one.
+    static let memoryLabel = CGRect(x: 283.5, y: 18, width: 52, height: 48)
     static let glass = CGRect(x: 37.5, y: 82, width: 293, height: 164)
 
     static let keyHeight: CGFloat = 30.5

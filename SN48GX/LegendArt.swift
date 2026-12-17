@@ -89,7 +89,7 @@ enum LegendArt {
             return result
         case "yˣ":
             var result = variable("y", 0.76)
-            result.add(variable("x", 0.74), gap: cap * 0.02, raise: cap * 0.36)
+            result.add(variable("x", 0.74), gap: cap * 0.18, raise: cap * 0.36)
             return result
         case "1/x":
             var result = sans("1", 0.82)
