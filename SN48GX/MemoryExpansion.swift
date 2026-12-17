@@ -9,8 +9,9 @@
 
 import Foundation
 
-/// Fits or removes a 128K memory card in port 1, and has HP's own commands merge it with the
-/// memory already there. It is all done on a copy, with keys pressed as a person would, so
+/// Fits and removes memory cards: one of 128K in port 1, which HP's own commands merge with the
+/// memory already there, and one of 4 MB in port 2, which can only be used as it is, in ports
+/// numbered from 2. It is all done on a copy, with keys pressed as a person would, so
 /// the calculator itself is never left half changed.
 ///
 /// A real 48GX starts afresh when it finds a card put in or taken out, which clears the stack.
@@ -26,6 +27,7 @@ enum MemoryExpansion {
         case stackTooBig
         case tooFull
         case refused
+        case unsaved
 
         var errorDescription: String? {
             switch self {
@@ -34,14 +36,45 @@ enum MemoryExpansion {
             case .stackTooBig:
                 "The stack takes up so much memory that there is no room to keep it safe. Drop or store some of it first."
             case .tooFull: "What is stored doesn't fit in 128K. Nothing has been changed."
+            case .unsaved: "What is on the card couldn't be saved, so it has been left in. Check that the disk isn't full."
             case .refused:
                 "The calculator didn't accept the command. Nothing has been changed. Check that User mode and the alpha lock are off."
             }
         }
     }
 
-    /// The calculator with its memory changed, or a reason why it can't be.
+    /// The calculator with 256K, or back with its own 128K, or a reason why it can't be.
     static func change(_ original: Saturn, toExpanded expanded: Bool) throws -> Saturn {
+        try change(original) { processor in
+            let hardware = processor.hardware
+            if expanded, !hardware.hasCard {
+                try whileOff(processor) { hardware.setCard(true) }
+            }
+            if !hardware.cardIsMerged {
+                // What a card holds of its own is brought into memory by this, so it is done even
+                // before removing one.
+                try type("MERGE1", on: processor)
+                guard hardware.cardIsMerged else { throw Problem.refused }
+            }
+            if !expanded {
+                // The list is of what to leave on the card, which is nothing.
+                try type("{}FREE1", on: processor)
+                guard !hardware.cardIsMerged else { throw Problem.tooFull }
+                try whileOff(processor) { hardware.setCard(false) }
+            }
+        }
+    }
+
+    /// The calculator with a 4 MB card holding `contents`, or with port 2 empty. A blank card
+    /// needs no preparing, as HP's ROM takes a port full of zeros to be an empty one.
+    static func change(_ original: Saturn, bigCard contents: [UInt8]?) throws -> Saturn {
+        try change(original) { processor in
+            try whileOff(processor) { processor.hardware.setBigCard(contents) }
+        }
+    }
+
+    /// Makes a change to a copy of the calculator, with the stack put away meanwhile.
+    private static func change(_ original: Saturn, by work: (Saturn) throws -> Void) throws -> Saturn {
         guard original.state.asleep else { throw Problem.busy }
         let processor = Saturn(hardware: original.hardware.copy(), state: original.state)
         let hardware = processor.hardware
@@ -49,26 +82,15 @@ enum MemoryExpansion {
 
         if !wasOn { try press([.on], on: processor) }
         // ON stops whatever is going on, so if it changes anything there is work to be lost.
+        // It takes a second press if there is an error message to clear first.
         let before = hardware.screen
-        try press([.on], on: processor)
+        try press([.on, .on], on: processor)
         guard showSameStack(before, hardware.screen) else { throw Problem.notAtTheStack }
 
         // This needs room for a copy of the stack. Without it the stack stays where it is.
         do { try type(store, on: processor) } catch { throw Problem.stackTooBig }
         guard showsEmptyStack(hardware.screen) else { throw Problem.stackTooBig }
-        if expanded, !hardware.hasCard { try swapCard(in: true, on: processor) }
-        if !hardware.cardIsMerged {
-            // What a card holds of its own is brought into memory by this, so it is done even
-            // before removing one.
-            try type("MERGE1", on: processor)
-            guard hardware.cardIsMerged else { throw Problem.refused }
-        }
-        if !expanded {
-            // The list is of what to leave on the card, which is nothing.
-            try type("{}FREE1", on: processor)
-            guard !hardware.cardIsMerged else { throw Problem.tooFull }
-            try swapCard(in: false, on: processor)
-        }
+        try work(processor)
         try type(recall, on: processor)
         guard showSameStack(before, hardware.screen) else { throw Problem.refused }
 
@@ -79,10 +101,10 @@ enum MemoryExpansion {
         return processor
     }
 
-    private static func swapCard(in isIn: Bool, on processor: Saturn) throws {
+    private static func whileOff(_ processor: Saturn, do swap: () -> Void) throws {
         try press([.shiftRight, .on], on: processor)
         guard !processor.hardware.isOn else { throw Problem.refused }
-        processor.hardware.setCard(isIn)
+        swap()
         try press([.on], on: processor)
     }
 

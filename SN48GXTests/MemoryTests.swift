@@ -195,7 +195,13 @@ final class MemoryTests: XCTestCase {
         XCTAssertEqual(refusal(machine, toExpanded: true), .notAtTheStack)
         XCTAssertEqual(machine.processor.state, state)
         XCTAssertEqual(machine.processor.hardware.state, hardware)
-        machine.press([.on])
+        // The same with an error message over it, which the first ON only clears.
+        machine.press([.on, .quote, .add, .enter])
+        machine.settle()
+        XCTAssertEqual(machine.message, "Invalid Syntax")
+        XCTAssertEqual(refusal(machine, toExpanded: true), .notAtTheStack)
+        machine.press([.on, .on, .on])
+        machine.settle()
         run("« DO UNTIL 0 END »", on: machine)
         machine.press([.eval])
         machine.wait(1)
@@ -237,6 +243,159 @@ final class MemoryTests: XCTestCase {
         }
         var seen = Set<String>()
         for _ in 0..<200 {
+            machine.wait(0.1)
+            seen.insert(machine.message)
+        }
+        XCTAssertTrue(seen.contains("OK-48"), "\(seen)")
+        XCTAssertFalse(seen.contains { $0.contains("FAIL") }, "\(seen)")
+    }
+
+    // MARK: - The 4 MB card
+
+    private func bigCard(_ isIn: Bool, in machine: Machine, rom: ROM? = nil) throws -> Machine {
+        Storage.save(machine.processor, romVersion: "R")
+        XCTAssertFalse(machine.processor.hardware.bigCardIsUnsaved)
+        let rom = try rom ?? XCTUnwrap(Storage.builtInROM)
+        return Machine(
+            try MemoryExpansion.change(machine.processor, bigCard: isIn ? Storage.loadBigCard() : nil), rom: rom)
+    }
+
+    private func checkBigCard(_ rom: ROM) throws {
+        var machine = try started(rom)
+        run("77 'KEEP' STO 42", on: machine)
+        let before = try memory(of: machine)
+        machine = try bigCard(true, in: machine, rom: rom)
+        XCTAssertEqual(machine.levelOne, "42")
+        XCTAssertEqual(try memory(of: machine), before, accuracy: 100)
+
+        // HP's ROM can't use the last of the 32 banks, on a real card either.
+        for port in 2...32 {
+            run("\(port) PVARS", on: machine)
+            XCTAssertEqual(machine.levelOne, "131072", "\(port)")
+            run("DROP2 \(port * 3) :\(port):N STO", on: machine)
+        }
+        run("33 PVARS", on: machine)
+        XCTAssertEqual(machine.secondMessage, "Invalid Card Data")
+        machine.press([.on])
+        run("CLEAR", on: machine)
+        // Half of a bank, next to others in use.
+        run("\"ABCDEFGH\" 1 13 START DUP + NEXT :17:BIG STO", on: machine)
+        for port in 2...32 {
+            run(":\(port):N RCL", on: machine)
+            XCTAssertEqual(machine.levelOne, "\(port * 3)")
+            run("DROP", on: machine)
+        }
+        run("42", on: machine)
+
+        // Out, and then back with everything still on it.
+        machine = try bigCard(false, in: machine, rom: rom)
+        XCTAssertFalse(machine.processor.hardware.hasBigCard)
+        XCTAssertEqual(machine.levelOne, "42")
+        run("2 PVARS", on: machine)
+        XCTAssertEqual(machine.secondMessage, "Port Not Available")
+        machine.press([.on])
+        run("CLEAR KEEP", on: machine)
+        XCTAssertEqual(machine.levelOne, "77")
+        machine = try bigCard(true, in: machine, rom: rom)
+        run(":17:BIG RCL SIZE", on: machine)
+        XCTAssertEqual(machine.levelOne, "65536")
+        run(":32:N RCL", on: machine)
+        XCTAssertEqual(machine.levelOne, "96")
+        XCTAssertNil(machine.processor.unknownInstruction)
+        try? FileManager.default.removeItem(at: folder.appending(path: "port2"))
+    }
+
+    func testBigCard() throws { try checkBigCard(XCTUnwrap(Storage.builtInROM)) }
+
+    func testBigCardOnOtherVersions() throws {
+        for version in ["k", "l", "m", "p"] {
+            let archive = URL(filePath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appending(path: "sn-48gx-documentation/gxrom-\(version).zip")
+            try XCTSkipUnless(FileManager.default.fileExists(atPath: archive.path), "No ROM to test with.")
+            try checkBigCard(Storage.adoptROM(from: archive))
+        }
+    }
+
+    /// The two share an address, so HP's ROM has to move them about to reach both.
+    func testBothCards() throws {
+        for mergedFirst in [true, false] {
+            var machine = try started()
+            run("42", on: machine)
+            if mergedFirst { machine = try changed(machine, toExpanded: true) }
+            machine = try bigCard(true, in: machine)
+            if !mergedFirst { machine = try changed(machine, toExpanded: true) }
+            XCTAssertGreaterThan(try memory(of: machine), 258_000)
+            run("\"ABCDEFGH\" 1 13 START DUP + NEXT 'BIG' STO", on: machine)
+            run("BIG :5:A STO BIG :30:B STO BIG 1 + 'BIG' STO", on: machine)
+            run(":5:A RCL :30:B RCL SAME :5:A RCL SIZE BIG SIZE →LIST", on: machine)
+            run("DROP 3 →LIST", on: machine)
+            run("CLEAR :5:A RCL :30:B RCL SAME", on: machine)
+            XCTAssertEqual(machine.levelOne, "1")
+            run("CLEAR BIG SIZE", on: machine)
+            XCTAssertEqual(machine.levelOne, "65537")
+            run("CLEAR { :5:A :30:B BIG } PURGE CLEAR 42", on: machine)
+            machine = try bigCard(false, in: machine)
+            XCTAssertTrue(machine.processor.hardware.cardIsMerged)
+            machine = try changed(machine, toExpanded: false)
+            XCTAssertEqual(machine.levelOne, "42")
+            XCTAssertNil(machine.processor.unknownInstruction)
+            try? FileManager.default.removeItem(at: folder.appending(path: "port2"))
+        }
+    }
+
+    func testBigCardIsSaved() throws {
+        let rom = try XCTUnwrap(Storage.builtInROM), file = folder.appending(path: "port2")
+        let machine = try bigCard(true, in: try started())
+        run("55 :9:SAVED STO", on: machine)
+        XCTAssertTrue(machine.processor.hardware.bigCardIsUnsaved)
+        Storage.save(machine.processor, romVersion: "R")
+        func reopened() throws -> Machine {
+            let memory = try XCTUnwrap(Storage.loadMemory(for: rom))
+            return Machine(Saturn(hardware: Hardware(rom: rom, state: memory.hardware), state: memory.processor), rom: rom)
+        }
+        var restored = try reopened()
+        XCTAssertEqual(restored.processor.hardware.state, machine.processor.hardware.state)
+        run(":9:SAVED RCL", on: restored)
+        XCTAssertEqual(restored.levelOne, "55")
+
+        // It isn't written again for nothing.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: file.path)
+        Storage.save(restored.processor, romVersion: "R")
+        let date = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        XCTAssertEqual(date, Date(timeIntervalSince1970: 0))
+
+        // Cut short, it is as if those ports had been lost, and the rest of the calculator is well.
+        try Data(contentsOf: file).prefix(0x20000 * 5).write(to: file)
+        restored = try reopened()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appending(path: "port2-damaged").path))
+        restored.press([.shiftRight, .on])
+        restored.wait(1)
+        restored.press([.on])
+        restored.settle()
+        run("CLEAR 9 PVARS", on: restored)
+        XCTAssertEqual(restored.levelOne, "131072")
+        // As is nonsense, which HP's ROM finds for itself.
+        try Data((0..<Hardware.bigCardSize / 2).map { UInt8(truncatingIfNeeded: $0 &* 2_654_435_761 >> 9) }).write(to: file)
+        restored = try reopened()
+        restored.press([.shiftRight, .on])
+        restored.wait(1)
+        restored.press([.on])
+        restored.settle(limit: 600)
+        run("CLEAR 2 3 +", on: restored)
+        XCTAssertEqual(restored.levelOne, "5")
+        XCTAssertNil(restored.processor.unknownInstruction)
+    }
+
+    func testPassesHPsSelfTestWithTheBigCard() throws {
+        let machine = try bigCard(true, in: try started())
+        run("55 :9:SAVED STO", on: machine)
+        for (key, down) in [(Key.on, true), (.e, true), (.e, false), (.on, false)] {
+            machine.set(key, down: down)
+            machine.wait(0.15)
+        }
+        var seen = Set<String>()
+        for _ in 0..<600 {
             machine.wait(0.1)
             seen.insert(machine.message)
         }

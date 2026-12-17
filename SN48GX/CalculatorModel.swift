@@ -26,6 +26,8 @@ final class CalculatorModel {
     private(set) var heldKeys: Set<Key> = []
     /// True while a memory card is doubling the calculator's 128K.
     private(set) var isExpanded = false
+    /// True while there is a 4 MB card in port 2.
+    private(set) var hasBigCard = false
     /// Why what was last asked for can't be done.
     var problem: (title: String, reason: String)?
 
@@ -74,9 +76,25 @@ final class CalculatorModel {
 
     /// Gives the calculator 256K, or takes it back to 128K, keeping all that is in it.
     func setExpanded(_ expanded: Bool) {
-        guard let processor, expanded != isExpanded else { return }
+        guard expanded != isExpanded else { return }
+        changeMemory { try MemoryExpansion.change($0, toExpanded: expanded) }
+    }
+
+    /// Puts the 4 MB card in port 2, or takes it out. It keeps what is on it either way.
+    func setBigCard(_ isIn: Bool) {
+        guard isIn != hasBigCard else { return }
+        changeMemory {
+            // Saved first, as what is on the card leaves with it.
+            save()
+            guard !$0.hardware.bigCardIsUnsaved else { throw MemoryExpansion.Problem.unsaved }
+            return try MemoryExpansion.change($0, bigCard: isIn ? Storage.loadBigCard() : nil)
+        }
+    }
+
+    private func changeMemory(_ change: (Saturn) throws -> Saturn) {
+        guard let processor else { return }
         do {
-            self.processor = try MemoryExpansion.change(processor, toExpanded: expanded)
+            self.processor = try change(processor)
             keyEvents = []
             save()
         } catch {
@@ -144,6 +162,7 @@ final class CalculatorModel {
         let newAnnunciators = processor.hardware.annunciators
         if newAnnunciators != annunciators { annunciators = newAnnunciators }
         if processor.hardware.cardIsMerged != isExpanded { isExpanded.toggle() }
+        if processor.hardware.hasBigCard != hasBigCard { hasBigCard.toggle() }
 
         if Date().timeIntervalSince(lastSave).magnitude > Self.secondsBetweenSaves { save() }
     }

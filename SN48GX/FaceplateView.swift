@@ -11,7 +11,7 @@ import SwiftUI
 
 /// Everything behind the keys: the case, the panel and what is printed on it.
 struct FaceplateView: View {
-    var isExpanded = false
+    var memory = "128K RAM"
 
     static let bodyShape = UnevenRoundedRectangle(
         topLeadingRadius: 12, bottomLeadingRadius: 31, bottomTrailingRadius: 31, topTrailingRadius: 12,
@@ -27,7 +27,7 @@ struct FaceplateView: View {
                 .frame(width: Metrics.panel.width, height: Metrics.panel.height)
                 .offset(x: Metrics.panel.minX, y: Metrics.panel.minY)
             displayRecess
-            Nameplate(memory: isExpanded ? "256K RAM" : "128K RAM")
+            Nameplate(memory: memory)
             printing
         }
         .frame(width: Metrics.bodySize.width, height: Metrics.bodySize.height, alignment: .topLeading)

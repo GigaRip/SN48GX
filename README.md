@@ -12,6 +12,8 @@ The calculator's memory is saved every 30 seconds and on quitting, in `~/Library
 
 Click "128K RAM" under the emblem to double the memory, as a 128K memory card merged with it did on the real one. What is stored and the stack are kept. Going back to 128K works if everything fits.
 
+The same menu puts a 4 MB card in port 2. Like the real one it doesn't add to the main memory, but holds ports 2 to 32, each of 128K: `:2:NAME STO` stores there and `:2:NAME RCL` brings it back. Port 33 gives "Invalid Card Data", which is a fault in HP's ROM. The card keeps what is on it while it is out.
+
 Right-click the case to choose another ROM, change the memory, reset the calculator, turn on the key click, or quit.
 
 The built-in ROM is version R. To match a calculator with a different one, choose a 512K image of it, or a zip archive of one. Versions K, L, M and P also work. Changing to a different version starts with empty memory.
@@ -48,7 +50,7 @@ The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip
 
 ## Not emulated
 
-- The beeper, the serial port, infrared, and cards other than that one memory card.
+- The beeper, the serial port, infrared, and cards other than those two memory cards.
 - Exact instruction timings. The speed is close to the original's, but not measured against one.
 
 ## Project layout
@@ -58,10 +60,10 @@ The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip
 | `SN48GX/Saturn.swift` | The processor |
 | `SN48GX/Hardware.swift` | Memory, timers, keyboard and display registers |
 | `SN48GX/HP48GX-R.rom` | HP's ROM, version R |
-| `SN48GX/MemoryExpansion.swift` | Fitting and removing the memory card |
+| `SN48GX/MemoryExpansion.swift` | Fitting and removing the memory cards |
 | `SN48GX/ROM.swift`, `Storage.swift` | Reading a ROM, and what is kept between launches |
 | `SN48GX/CalculatorModel.swift` | Runs the machine in real time and joins it to the face |
-| `SN48GXTests/` | Every processor instruction checked against a model, whole-machine tests that include HP's own self-test, a tour of the features, the memory card, and rough treatment |
+| `SN48GXTests/` | Every processor instruction checked against a model, whole-machine tests that include HP's own self-test, a tour of the features, the memory cards, and rough treatment |
 | `SN48GX/KeyLayout.swift` | The keys, their legends and every position, measured on a photograph |
 | `SN48GX/FaceplateView.swift` | The case, panel, display surround, nameplate and printed legends |
 | `SN48GX/KeyView.swift` | Key caps and how they move |

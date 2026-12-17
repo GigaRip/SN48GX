@@ -7,13 +7,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // -----------------------------------------------------------------------------
 
-/// Everything on the HP 48GX's bus: the ROM, 128K of RAM, perhaps as much again on a card, and
+/// Everything on the HP 48GX's bus: the ROM, 128K of RAM, any memory cards, and
 /// the chip that looks after the display, the timers and the keyboard. Every address names a nibble.
 final class Hardware {
     struct State: Codable, Equatable {
         var ram = [UInt8](repeating: 0, count: Hardware.ramSize)
         /// The memory card in port 1, if there is one.
         fileprivate(set) var card: [UInt8]?
+        /// The 4 MB card in port 2, if there is one.
+        fileprivate(set) var bigCard: [UInt8]?
+        /// Where the bank switch was last touched, which says what part of that card is showing.
+        /// Missing from files saved before there was such a card.
+        fileprivate var bankAddress: Int?
         var registers = [UInt8](repeating: 0, count: 64)
         var devices = Device.unconfigured
         var crc = 0
@@ -21,13 +26,14 @@ final class Hardware {
         var timer2: UInt32 = 0
 
         /// Puts back what was saved apart from the rest.
-        mutating func restore(ram: [UInt8], card: [UInt8]?) {
+        mutating func restore(ram: [UInt8], card: [UInt8]?, bigCard: [UInt8]?) {
             self.ram = ram
             self.card = card
+            self.bigCard = bigCard
         }
 
-        /// The RAM and the card are left out, as they are saved far more compactly by themselves.
-        private enum CodingKeys: CodingKey { case registers, devices, crc, timer1, timer2 }
+        /// The RAM and the cards are left out, as they are saved far more compactly by themselves.
+        private enum CodingKeys: CodingKey { case registers, devices, crc, timer1, timer2, bankAddress }
 
         /// False for what no machine could hold, as when read from a damaged file.
         var isPossible: Bool {
@@ -35,6 +41,8 @@ final class Hardware {
                 && devices.map(\.identity) == Device.unconfigured.map(\.identity) && devices.allSatisfy(\.isPossible)
                 && 0...0xFFFF ~= crc && 0...0xF ~= timer1
                 && card.map { $0.count == Hardware.ramSize && $0.allSatisfy { $0 < 16 } } != false
+                && bigCard.map { $0.count == Hardware.bigCardSize } != false
+                && bankAddress.map { 0..<Hardware.pageSize ~= $0 } != false
         }
     }
 
@@ -89,13 +97,15 @@ final class Hardware {
     }
 
     static let ramSize = 0x40000
+    /// Thirty-two banks of 128K, seen one at a time.
+    static let bigCardSize = 32 * ramSize
     static let onLine = 0x8000
     /// The processor's clock, and how many of its cycles pass between counts of timer 2.
     static let clockRate = 3_932_160
     static let cyclesPerTick = clockRate / 8192
 
     private static let pageSize = 0x1000
-    private enum Page { case empty, rom(Int), ram(Int), card(Int) }
+    private enum Page { case empty, rom(Int), ram(Int), card(Int), bigCard(Int) }
     /// Where HP's ROM keeps the address that its memory ends at, and what that is without a card.
     private static let memoryEnd = 0x7E8..<0x7ED
     private static let ownMemoryEnd = 0xC0000
@@ -104,6 +114,9 @@ final class Hardware {
     private let rom: [UInt8]
     private var pages = [Page](repeating: .empty, count: 256)
     private var registerBase = -1
+    private var bankSwitchPage = -1
+    /// Whether the card in port 2 has been written to since it was last saved.
+    private(set) var bigCardIsUnsaved = false
     private var keyRows = [Int](repeating: 0, count: 9)
     private var onIsDown = false
     private var ticks = 0
@@ -123,7 +136,11 @@ final class Hardware {
         updateTimerRequests()
     }
 
-    func copy() -> Hardware { Hardware(rom: rom, state: state) }
+    func copy() -> Hardware {
+        let copy = Hardware(rom: rom, state: state)
+        copy.bigCardIsUnsaved = bigCardIsUnsaved
+        return copy
+    }
 
     private init(rom: [UInt8], state: State) {
         self.rom = rom
@@ -132,9 +149,10 @@ final class Hardware {
         updateTimerRequests()
     }
 
-    // MARK: - The card
+    // MARK: - The cards
 
     var hasCard: Bool { state.card != nil }
+    var hasBigCard: Bool { state.bigCard != nil }
     /// Whether the card counts as ordinary memory, rather than as a port of its own.
     var cardIsMerged: Bool {
         hasCard && state.ram[Self.memoryEnd].reversed().reduce(0) { $0 << 4 | Int($1) } > Self.ownMemoryEnd
@@ -147,6 +165,26 @@ final class Hardware {
         mapPages()
     }
 
+    /// Puts a 4 MB card in port 2 with what it holds already, or takes out the one there.
+    func setBigCard(_ contents: [UInt8]?) {
+        precondition(contents.map { $0.count == Self.bigCardSize } != false)
+        state.bigCard = contents
+        bigCardIsUnsaved = false
+        mapPages()
+    }
+
+    func bigCardWasSaved() { bigCardIsUnsaved = false }
+
+    /// The card's bank is chosen by the address the ROM touches here, whatever it reads or
+    /// writes. Bit 6 is clear to put the card away, and show the ROM that shares its place.
+    private func switchBank(_ address: Int) {
+        // The lowest bit does nothing, and the ROM touches two nibbles at a time.
+        let address = address & 0x7E
+        guard address != state.bankAddress else { return }
+        state.bankAddress = address
+        if hasBigCard { mapPages() }
+    }
+
     // MARK: - Memory
 
     /// Works out what each 4K page shows. The registers are smaller than a page, so they
@@ -155,14 +193,21 @@ final class Hardware {
         registerBase = state.devices[0].isPlaced ? state.devices[0].base : -1
         // Without this bit the upper half of the ROM can't be seen, and the lower is repeated.
         let wholeROM = state.registers[Register.lineCount + 1] & 8 != 0
+        bankSwitchPage = state.devices[2].isPlaced ? state.devices[2].base / Self.pageSize : -1
+        let bankAddress = state.bankAddress ?? 0
         for index in pages.indices {
             let address = index * Self.pageSize
             if state.devices[1].contains(address) {
                 pages[index] = .ram(address & (Self.ramSize - 1))
             } else if hasCard, state.devices[3].contains(address) {
                 pages[index] = .card(address & (Self.ramSize - 1))
+            } else if hasBigCard, state.devices[4].contains(address), !state.devices[2].contains(address) {
+                let bank = bankAddress >> 1 & 31
+                pages[index] = bankAddress & 0x40 != 0
+                    ? .bigCard(bank * Self.ramSize | address & (Self.ramSize - 1))
+                    : .rom(wholeROM ? address : address & 0x7FFFF)
             } else if state.devices[2...].contains(where: { $0.contains(address) }) {
-                // An empty port. Port 2 always is, and nothing is behind the bank switch.
+                // An empty port, or the bank switch, which has nothing to read.
                 pages[index] = .empty
             } else {
                 pages[index] = .rom(wholeROM ? address : address & 0x7FFFF)
@@ -177,12 +222,14 @@ final class Hardware {
         case .rom(let start): return rom[start | address & 0xFFF]
         case .ram(let start): return state.ram[start | address & 0xFFF]
         case .card(let start): return state.card![start | address & 0xFFF]
+        case .bigCard(let start): return state.bigCard![start | address & 0xFFF]
         case .empty: return 0
         }
     }
 
     func read(_ address: Int, cycles: Int) -> UInt8 {
         if address & ~63 == registerBase { return readRegister(address & 63, cycles: cycles) }
+        if address >> 12 == bankSwitchPage { switchBank(address) }
         let nibble = peek(address)
         // The chip keeps a running check of everything read, which the ROM uses to test itself.
         state.crc = state.crc >> 4 ^ ((state.crc ^ Int(nibble)) & 0xF) * 0x1081
@@ -191,9 +238,13 @@ final class Hardware {
 
     func write(_ address: Int, _ nibble: UInt8) {
         if address & ~63 == registerBase { return writeRegister(address & 63, nibble) }
+        if address >> 12 == bankSwitchPage { switchBank(address) }
         switch pages[address >> 12] {
         case .ram(let start): state.ram[start | address & 0xFFF] = nibble
         case .card(let start): state.card![start | address & 0xFFF] = nibble
+        case .bigCard(let start):
+            state.bigCard![start | address & 0xFFF] = nibble
+            bigCardIsUnsaved = true
         case .rom, .empty: break
         }
     }
@@ -243,8 +294,8 @@ final class Hardware {
         case Register.crc..<Register.crc + 4:
             return UInt8(state.crc >> ((index - Register.crc) * 4) & 0xF)
         case Register.cardStatus:
-            // One bit for a card in port 1, and one for its being writable.
-            return hasCard ? 0b1010 : 0
+            // For each port, one bit for a card in it, and one for its being writable.
+            return (hasCard ? 0b1010 : 0) | (hasBigCard ? 0b0101 : 0)
         case 0x08, 0x11, 0x12, 0x14, 0x15, 0x18:
             // Good batteries, and nothing on the serial port.
             return 0

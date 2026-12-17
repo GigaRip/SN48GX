@@ -20,7 +20,7 @@ struct CalculatorView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            FaceplateView(isExpanded: model.isExpanded)
+            FaceplateView(memory: memory)
             memoryLabel
             display
             ForEach(KeyLayout.keys) { spec in
@@ -95,17 +95,24 @@ struct CalculatorView: View {
         .onAppear { focused = true }
     }
 
+    /// What is printed on the case.
+    private var memory: String {
+        let own = model.isExpanded ? "256K" : "128K"
+        return model.hasBigCard ? own + " + 4M" : own + " RAM"
+    }
+
     /// The memory size printed on the case doubles as a menu to change it.
     private var memoryLabel: some View {
         Menu { memoryChoices } label: { Color.clear.contentShape(Rectangle()) }
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
-            .accessibilityLabel(model.isExpanded ? "256K RAM" : "128K RAM")
+            .accessibilityLabel(memory)
             .frame(width: Metrics.memoryLabel.width, height: Metrics.memoryLabel.height)
             .offset(x: Metrics.memoryLabel.minX, y: Metrics.memoryLabel.minY)
     }
 
+    @ViewBuilder
     private var memoryChoices: some View {
         Picker("Memory", selection: Binding(get: { model.isExpanded }, set: { expanded in
             if expanded { model.setExpanded(true) } else if model.isExpanded { isTakingCardOut = true }
@@ -115,6 +122,8 @@ struct CalculatorView: View {
         }
         .pickerStyle(.inline)
         .labelsHidden()
+        Divider()
+        Toggle("4 MB Card in Port 2", isOn: Binding(get: { model.hasBigCard }, set: { model.setBigCard($0) }))
     }
 
     /// The glass, set below the recess so that its upper edge lies in shadow.
