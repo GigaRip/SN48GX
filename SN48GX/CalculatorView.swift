@@ -11,6 +11,7 @@ import SwiftUI
 
 struct CalculatorView: View {
     let model: CalculatorModel
+    let control: AIControl
     @FocusState private var focused: Bool
     /// Keys now held down on the Mac keyboard, as against with the mouse.
     @State private var typed: Set<Key> = []
@@ -47,6 +48,7 @@ struct CalculatorView: View {
             Toggle("Key Click", isOn: $keyClick)
             Divider()
             Menu("Memory") { memoryChoices }
+            Menu("AI Control") { aiChoices }
             Button("Choose ROM…") { model.chooseROM() }
             Button("Reset Calculator") { model.reset() }
             Divider()
@@ -124,6 +126,26 @@ struct CalculatorView: View {
         .labelsHidden()
         Divider()
         Toggle("4 MB Card in Port 2", isOn: Binding(get: { model.hasBigCard }, set: { model.setBigCard($0) }))
+    }
+
+    @ViewBuilder
+    private var aiChoices: some View {
+        Toggle("Allow an AI to Use the Calculator", isOn: Binding(get: { control.isAllowed }, set: { control.allow($0) }))
+        Divider()
+        Button("Copy Command for Claude Code") { copy(MCPHelper.command) }
+        Button("Copy Settings for Other Apps") { copy(MCPHelper.settings) }
+        Divider()
+        Menu("Go Back to Before an AI's Changes") {
+            ForEach(control.keptMemories) { kept in
+                Button(kept.date.formatted(date: .abbreviated, time: .shortened)) { control.goBack(to: kept) }
+            }
+        }
+        .disabled(control.keptMemories.isEmpty)
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     /// The glass, set below the recess so that its upper edge lies in shadow.

@@ -40,13 +40,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// The same program is both the calculator and, when an AI starts it with `--mcp`, the helper
+/// that the AI talks to. The helper has no window, and passes on what it is asked to the
+/// calculator on the screen.
 @main
+enum Launch {
+    static func main() {
+        if CommandLine.arguments.dropFirst().first == "--mcp" { MCPHelper.run() } else { SN48GXApp.main() }
+    }
+}
+
 struct SN48GXApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     /// The tests run inside the app, which must then leave the real calculator's memory alone.
     private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-    @State private var model = isTesting ? CalculatorModel() : CalculatorModel.restored()
+    @State private var model: CalculatorModel
+    @State private var control: AIControl
 
     /// Drives in-app updates via Sparkle. Held for the app's lifetime so the updater keeps
     /// running. It starts checking for updates at launch, except in the tests.
@@ -56,9 +66,17 @@ struct SN48GXApp: App {
         userDriverDelegate: nil
     )
 
+    init() {
+        let model = Self.isTesting ? CalculatorModel() : CalculatorModel.restored()
+        let control = AIControl(model: model)
+        if !Self.isTesting { control.resume() }
+        _model = State(initialValue: model)
+        _control = State(initialValue: control)
+    }
+
     var body: some Scene {
         Window("SN-48GX", id: AppDelegate.windowID) {
-            CalculatorView(model: model)
+            CalculatorView(model: model, control: control)
                 .fixedSize()
                 .background(WindowShadow())
         }

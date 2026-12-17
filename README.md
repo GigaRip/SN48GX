@@ -38,6 +38,22 @@ For the commands that need ON held down, hold Escape and click the other key:
 
 ON and C ends either of the tests.
 
+## Letting an AI use it
+
+An AI app that speaks the Model Context Protocol, such as Claude Code, can work the calculator on your screen. Right-click the case, choose AI Control, and turn on Allow an AI to Use the Calculator. Then Copy Command for Claude Code gives a command to paste into Terminal, and Copy Settings for Other Apps gives the same thing as JSON. Copy them again if you move the app.
+
+| Tool | What it does |
+|---|---|
+| `run` | Types RPL, runs it, and returns the stack and any message |
+| `read_stack` | Returns the stack in full, up to 20 levels, without disturbing the calculator |
+| `read_screen` | Returns a picture of the display |
+| `press_keys` | Presses keys at a speed you can follow, and returns a picture of the display |
+| `reset` | Holds ON and presses C, which clears the stack |
+
+The AI works your own calculator, so it can change or delete what is stored. The first time each AI session changes anything, a copy of the memory is kept, and Go Back to Before an AI's Changes in the same menu puts one back. The last ten are kept.
+
+It is off until you turn it on. The AI app starts the calculator's own program as a helper, and the two talk through a file in the calculator's folder that only you can open. Nothing listens on the network.
+
 ## Building
 
 ```bash
@@ -73,6 +89,8 @@ The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip
 | `SN48GX/LCDView.swift`, `Bitmap.swift` | The display, its pixels and the sample screen |
 | `SN48GX/Grain.swift`, `Palette.swift` | The case texture and the colours |
 | `SN48GX/CalculatorView.swift` | Puts the front together; menu, dragging and Mac keyboard |
+| `SN48GX/MCPHelper.swift`, `ControlSocket.swift`, `AIControl.swift` | What an AI talks to, its connection to the calculator, and the tools |
+| `SN48GX/ScreenReader.swift`, `StackContents.swift`, `Typing.swift` | Reading the display and the stack as text, and typing text on the keys |
 | `SN48GX/CheckForUpdatesView.swift`, `Info.plist` | Updates, through Sparkle |
 | `release.sh` | Builds, signs, notarizes and publishes a release |
 | `build-release.sh` | Builds a signed copy for testing on another Mac without publishing |

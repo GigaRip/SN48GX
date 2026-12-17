@@ -145,4 +145,58 @@ enum Storage {
             NSLog("The calculator's memory could not be saved: %@", error.localizedDescription)
         }
     }
+
+    // MARK: - Before an AI's changes
+
+    /// A copy of the memory kept from before an AI worked the calculator.
+    struct KeptMemory: Identifiable, Equatable {
+        let folder: URL
+        let date: Date
+        var id: URL { folder }
+    }
+
+    enum KeptProblem: LocalizedError {
+        case otherVersion(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .otherVersion(let version): "It was left by ROM version \(version). Choose that ROM first."
+            }
+        }
+    }
+
+    private static let mostKept = 10
+    private static var keptFolder: URL { folder.appending(path: "before-ai") }
+
+    /// The copies kept, the latest first. Each folder is named by when it was made.
+    static var keptMemories: [KeptMemory] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: keptFolder, includingPropertiesForKeys: nil)) ?? []
+        return folders
+            .compactMap { folder in
+                Double(folder.lastPathComponent).map { KeptMemory(folder: folder, date: Date(timeIntervalSince1970: $0)) }
+            }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// Copies the files last saved. The 4 MB card is included even while it is out.
+    static func keepMemory(at date: Date = Date()) throws {
+        let copy = keptFolder.appending(path: String(format: "%.3f", date.timeIntervalSince1970))
+        try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true)
+        for file in [memoryFile, bigCardFile] where FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.copyItem(at: file, to: copy.appending(path: file.lastPathComponent))
+        }
+        for old in keptMemories.dropFirst(mostKept) { try? FileManager.default.removeItem(at: old.folder) }
+    }
+
+    /// Puts a copy's files in place of the ones last saved.
+    static func restore(_ copy: KeptMemory, for rom: ROM) throws {
+        let memory = try Data(contentsOf: copy.folder.appending(path: memoryFile.lastPathComponent))
+        let version = try PropertyListDecoder().decode(Memory.self, from: memory).romVersion
+        guard version == rom.version else { throw KeptProblem.otherVersion(version) }
+        // The card goes first, so that nothing has changed if there is no room for it.
+        if let card = try? Data(contentsOf: copy.folder.appending(path: bigCardFile.lastPathComponent)) {
+            try card.write(to: bigCardFile, options: .atomic)
+        }
+        try memory.write(to: memoryFile, options: .atomic)
+    }
 }

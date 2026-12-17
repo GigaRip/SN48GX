@@ -10,9 +10,10 @@
 // Renders the front to a PNG with a transparent background. An optional scale, 2 unless
 // given, sets the pixels to a point.
 //
-// This file is compiled together with the app's own sources, all but the app entry point:
+// This file is compiled together with the app's own sources, all but the app entry point
+// and the menu command that needs Sparkle:
 //
-//   swiftc -parse-as-library $(ls SN48GX/*.swift | grep -v SN48GXApp) \
+//   swiftc -parse-as-library $(ls SN48GX/*.swift | grep -vE 'SN48GXApp|CheckForUpdates') \
 //       Tools/make-screenshots.swift -o /tmp/make-screenshots && /tmp/make-screenshots Screenshots
 import AppKit
 import SwiftUI
@@ -29,7 +30,8 @@ struct MakeScreenshots {
         let folder = URL(fileURLWithPath: arguments[1])
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        let renderer = ImageRenderer(content: CalculatorView(model: CalculatorModel(screen: .sample)).fixedSize())
+        let model = CalculatorModel(screen: .sample)
+        let renderer = ImageRenderer(content: CalculatorView(model: model, control: AIControl(model: model)).fixedSize())
         renderer.scale = arguments.count == 3 ? Double(arguments[2]) ?? 2 : 2
         renderer.isOpaque = false
         guard let image = renderer.cgImage,

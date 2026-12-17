@@ -169,7 +169,7 @@ final class RoughTests: XCTestCase {
         let window = KeyTestWindow(
             contentRect: CGRect(origin: .zero, size: Metrics.bodySize), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: CalculatorView(model: model))
+        window.contentView = NSHostingView(rootView: CalculatorView(model: model, control: AIControl(model: model)))
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         let pause = { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.1)) }

@@ -33,6 +33,12 @@ final class CalculatorModel {
 
     @ObservationIgnored private var processor: Saturn?
     @ObservationIgnored private var romVersion = ""
+    /// The ROM now running, for reading its fonts.
+    @ObservationIgnored private(set) var rom: ROM?
+    /// Keys still to be typed faster than anyone could, for an AI.
+    @ObservationIgnored private var typing: [Key] = []
+    @ObservationIgnored private var keysPerFrame = 1
+    @ObservationIgnored private var lastTyped: Key?
     @ObservationIgnored private var keyEvents: [(key: Key, down: Bool)] = []
     @ObservationIgnored private var framesSinceKeyEvent = 0
     /// Counts while the Mac sleeps, and takes no notice of its clock being set.
@@ -96,6 +102,7 @@ final class CalculatorModel {
         do {
             self.processor = try change(processor)
             keyEvents = []
+            stopTyping()
             save()
         } catch {
             problem = ("The memory can't be changed", error.localizedDescription)
@@ -110,7 +117,9 @@ final class CalculatorModel {
         let hardware = Hardware(rom: rom, state: memory?.hardware ?? Hardware.State())
         processor = Saturn(hardware: hardware, state: memory?.processor ?? Saturn.State())
         romVersion = rom.version
+        self.rom = rom
         keyEvents = []
+        stopTyping()
         // The first frame makes up the time since it was saved, which keeps its clock right.
         // Beyond ten years the date is more likely wrong than the calculator neglected.
         let away = memory.map { Date().timeIntervalSince($0.date) } ?? 0
@@ -122,6 +131,12 @@ final class CalculatorModel {
         // Common modes, so that it runs on while a menu is open or the window is dragged.
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+    }
+
+    /// Stops for good, without saving. Only tests have more than one calculator.
+    func stop() {
+        timer?.invalidate()
+        processor = nil
     }
 
     /// Restarts the processor, leaving the RAM for the ROM to recover if it can.
@@ -148,6 +163,8 @@ final class CalculatorModel {
             processor.hardware.setKey(event.key, down: event.down)
             processor.keysChanged(pressed: event.down)
         }
+
+        typeNextKeys(on: processor)
 
         let now = ContinuousClock.now
         let elapsed = (now - lastFrame) / .seconds(1)
@@ -178,5 +195,64 @@ final class CalculatorModel {
     func keyUp(_ key: Key) {
         guard heldKeys.remove(key) != nil, processor != nil else { return }
         keyEvents.append((key, false))
+    }
+
+    // MARK: - For an AI
+
+    var isOn: Bool { processor?.hardware.isOn ?? false }
+    /// Whether it is calculating, or has keys still to come.
+    var isBusy: Bool {
+        guard let processor else { return false }
+        return !typing.isEmpty || !keyEvents.isEmpty || !processor.state.asleep
+            || processor.hardware.annunciators.contains(.busy)
+    }
+
+    /// The calculator as it is now, to be worked without touching this one.
+    func copyOfMachine() -> Saturn? {
+        processor.map { Saturn(hardware: $0.hardware.copy(), state: $0.state) }
+    }
+
+    /// Types a long text in some seconds, which at a person's speed would take minutes.
+    func type(_ keys: [Key]) {
+        typing = keys
+        keysPerFrame = keys.count / 400 + 1
+    }
+
+    func stopTyping() {
+        typing = []
+        if let lastTyped { heldKeys.remove(lastTyped) }
+        lastTyped = nil
+    }
+
+    private func typeNextKeys(on processor: Saturn) {
+        if let lastTyped { heldKeys.remove(lastTyped) }
+        lastTyped = nil
+        for key in typing.prefix(keysPerFrame) {
+            let cycles = processor.cycles
+            processor.press([key])
+            // None of that time has really passed, so the calculator's clock is put back.
+            processor.hardware.rewindClock(cycles: processor.cycles - cycles)
+        }
+        // The last of them shows as pressed until the next frame.
+        if let key = typing.prefix(keysPerFrame).last, heldKeys.insert(key).inserted { lastTyped = key }
+        typing.removeFirst(min(keysPerFrame, typing.count))
+    }
+
+    /// Keeps a copy of the memory as it is, to go back to if what an AI does is not wanted.
+    func keepForLater() throws {
+        save()
+        try Storage.keepMemory()
+    }
+
+    /// Puts the memory back as it was when a copy was kept. The memory it replaces is kept too.
+    func goBack(to copy: Storage.KeptMemory) {
+        guard let rom else { return }
+        do {
+            try keepForLater()
+            try Storage.restore(copy, for: rom)
+            start(rom)
+        } catch {
+            problem = ("The memory can't be put back", error.localizedDescription)
+        }
     }
 }
