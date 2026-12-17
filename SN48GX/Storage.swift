@@ -25,6 +25,7 @@ enum Storage {
     static var folder = URL.applicationSupportDirectory.appending(path: "SN-48GX")
     private static var romFile: URL { folder.appending(path: "rom") }
     private static var memoryFile: URL { folder.appending(path: "memory.plist") }
+    private static var damagedFile: URL { folder.appending(path: "memory-damaged.plist") }
 
     /// The ROM the user chose, or else the one built into the app.
     static func loadROM() -> ROM? {
@@ -67,13 +68,20 @@ enum Storage {
         return data
     }
 
+    /// The memory as it was saved, unless there is none or it was left by another ROM version.
+    /// A damaged file is moved aside, as the next save would replace it.
     static func loadMemory(for rom: ROM) -> Memory? {
-        guard let data = try? Data(contentsOf: memoryFile),
-              var memory = try? PropertyListDecoder().decode(Memory.self, from: data),
-              memory.romVersion == rom.version, memory.ram.count == Hardware.ramSize
-        else { return nil }
-        memory.hardware.ram = [UInt8](memory.ram)
-        return memory
+        guard let data = try? Data(contentsOf: memoryFile) else { return nil }
+        if var memory = try? PropertyListDecoder().decode(Memory.self, from: data) {
+            memory.hardware.ram = [UInt8](memory.ram)
+            if memory.hardware.isPossible, memory.processor.isPossible {
+                return memory.romVersion == rom.version ? memory : nil
+            }
+        }
+        NSLog("The calculator's saved memory is damaged, so it has been moved aside.")
+        try? FileManager.default.removeItem(at: damagedFile)
+        try? FileManager.default.moveItem(at: memoryFile, to: damagedFile)
+        return nil
     }
 
     static func save(_ processor: Saturn, romVersion: String) {

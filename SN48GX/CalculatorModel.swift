@@ -18,6 +18,7 @@ final class CalculatorModel {
     /// ROM looks at the keyboard.
     private static let framesPerKeyEvent = 3
     private static let secondsBetweenSaves = 30.0
+    private static let longestAway = 10.0 * 365 * 24 * 3600
 
     private(set) var screen: Bitmap
     private(set) var annunciators: Hardware.Annunciators = []
@@ -30,7 +31,8 @@ final class CalculatorModel {
     @ObservationIgnored private var romVersion = ""
     @ObservationIgnored private var keyEvents: [(key: Key, down: Bool)] = []
     @ObservationIgnored private var framesSinceKeyEvent = 0
-    @ObservationIgnored private var lastFrame = Date()
+    /// Counts while the Mac sleeps, and takes no notice of its clock being set.
+    @ObservationIgnored private var lastFrame = ContinuousClock.now
     @ObservationIgnored private var lastSave = Date()
     @ObservationIgnored private var timer: Timer?
 
@@ -74,7 +76,9 @@ final class CalculatorModel {
         romVersion = rom.version
         keyEvents = []
         // The first frame makes up the time since it was saved, which keeps its clock right.
-        lastFrame = memory?.date ?? Date()
+        // Beyond ten years the date is more likely wrong than the calculator neglected.
+        let away = memory.map { Date().timeIntervalSince($0.date) } ?? 0
+        lastFrame = .now - .seconds(0...Self.longestAway ~= away ? away : 0)
         lastSave = Date()
 
         timer?.invalidate()
@@ -109,11 +113,11 @@ final class CalculatorModel {
             processor.keysChanged(pressed: event.down)
         }
 
-        let now = Date()
-        let elapsed = max(0, now.timeIntervalSince(lastFrame))
+        let now = ContinuousClock.now
+        let elapsed = (now - lastFrame) / .seconds(1)
         lastFrame = now
         // A long gap, as when the Mac has slept, is made up at once if the calculator slept
-        // through it too. If it was busy, it just carries on from where it was.
+        // through it too. If it was busy, it carries on from where it was, with its clock right.
         processor.run(cycles: Int(elapsed * Double(Hardware.clockRate)), awakeLimit: Hardware.clockRate / 4)
 
         // Views are redrawn only when what they show has changed.
@@ -122,7 +126,7 @@ final class CalculatorModel {
         let newAnnunciators = processor.hardware.annunciators
         if newAnnunciators != annunciators { annunciators = newAnnunciators }
 
-        if now.timeIntervalSince(lastSave) > Self.secondsBetweenSaves { save() }
+        if Date().timeIntervalSince(lastSave).magnitude > Self.secondsBetweenSaves { save() }
     }
 
     // MARK: - Keys

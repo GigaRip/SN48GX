@@ -82,6 +82,9 @@ final class Machine {
     /// The first line of a message at the top of the screen.
     var message: String { text(top: 0, rows: 8, font: messageFont).trimmingCharacters(in: .whitespaces) }
 
+    /// The second, which for an error says what is wrong.
+    var secondMessage: String { text(top: 8, rows: 8, font: messageFont).trimmingCharacters(in: .whitespaces) }
+
     private func text(top: Int, rows: Int, font: [[UInt8]: Character]) -> String {
         let screen = processor.hardware.screen
         return String((0..<22).map { cell -> Character in

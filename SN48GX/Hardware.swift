@@ -20,6 +20,13 @@ final class Hardware {
 
         /// The RAM is left out, as it is saved far more compactly by itself.
         private enum CodingKeys: CodingKey { case registers, devices, crc, timer1, timer2 }
+
+        /// False for what no machine could hold, as when read from a damaged file.
+        var isPossible: Bool {
+            ram.count == Hardware.ramSize && (ram + registers).allSatisfy { $0 < 16 } && registers.count == 64
+                && devices.map(\.identity) == Device.unconfigured.map(\.identity) && devices.allSatisfy(\.isPossible)
+                && 0...0xFFFF ~= crc && 0...0xF ~= timer1
+        }
     }
 
     /// A chip that the ROM gives a place in memory as it starts.
@@ -32,6 +39,9 @@ final class Hardware {
         var base = 0
 
         var isPlaced: Bool { stepsLeft == 0 }
+        fileprivate var isPossible: Bool {
+            steps == (identity == 0x19 ? 1 : 2) && 0...steps ~= stepsLeft && 0...0xFFFFF ~= mask && 0...0xFFFFF ~= base
+        }
 
         private init(identity: Int, steps: Int) {
             self.identity = identity
@@ -271,15 +281,33 @@ final class Hardware {
         if tick2 { count = min(count, Int(state.timer2)) }
         // Timer 1 is only ever a sixteenth of a second from its next count.
         if state.registers[Register.timer1Control] & 6 != 0 { count = min(count, 511 - ticks % 512) }
-        if count > 0 {
-            nextTick += count * Self.cyclesPerTick
-            let counts = (ticks + count) / 512 - ticks / 512
-            ticks += count
-            state.timer1 = (state.timer1 - counts) & 0xF
-            if state.registers[Register.timer2Control] & 1 != 0 { state.timer2 &-= UInt32(truncatingIfNeeded: count) }
-            updateTimerRequests()
-        }
+        advance(ticks: count)
         return min(end, nextTick)
+    }
+
+    /// Lets time pass for a busy processor that is being held still, up to the next time that
+    /// timer 2 runs out, and returns the time reached. If it already has, as while an alarm
+    /// sounds, the ROM must be left to deal with it. Going past the timer leaves it negative,
+    /// which the ROM reads as late. It can be told of just under three days like that.
+    func skip(until end: Int, pastTimer: Bool) -> Int {
+        var count = (end - nextTick) / Self.cyclesPerTick
+        if state.registers[Register.timer2Control] & 1 != 0 {
+            let left = Int(Int32(bitPattern: state.timer2))
+            let latest = Int(Int32.min) + 3600 * 8192
+            count = min(count, pastTimer ? left - latest : left)
+        }
+        advance(ticks: count)
+        return min(end, nextTick)
+    }
+
+    private func advance(ticks count: Int) {
+        guard count > 0 else { return }
+        nextTick += count * Self.cyclesPerTick
+        let counts = (ticks + count) / 512 - ticks / 512
+        ticks += count
+        state.timer1 = (state.timer1 - counts) & 0xF
+        if state.registers[Register.timer2Control] & 1 != 0 { state.timer2 &-= UInt32(truncatingIfNeeded: count) }
+        updateTimerRequests()
     }
 
     // MARK: - Keyboard

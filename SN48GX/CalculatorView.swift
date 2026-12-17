@@ -12,6 +12,8 @@ import SwiftUI
 struct CalculatorView: View {
     let model: CalculatorModel
     @FocusState private var focused: Bool
+    /// Keys now held down on the Mac keyboard, as against with the mouse.
+    @State private var typed: Set<Key> = []
     /// The same stored setting `KeySound` reads. Held as view state so the menu follows it.
     @AppStorage(KeySound.defaultsKey) private var keyClick = false
 
@@ -60,9 +62,23 @@ struct CalculatorView: View {
                 NSApp.terminate(nil)
                 return .handled
             }
-            guard let key = Self.key(for: press) else { return .ignored }
-            if press.phase == .down { model.keyDown(key) } else { model.keyUp(key) }
+            let key = Self.key(for: press)
+            if press.phase == .down {
+                guard let key else { return .ignored }
+                model.keyDown(key)
+                typed.insert(key)
+            } else if let key, typed.remove(key) != nil {
+                model.keyUp(key)
+            } else {
+                // Letting go of Shift first makes "+" come up as "=", so what came up is unknown.
+                releaseTypedKeys()
+            }
             return .handled
+        }
+        // Keys let go of while Command is down, or in another app, are never reported.
+        .onModifierKeysChanged(mask: .command) { _, _ in releaseTypedKeys() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            releaseTypedKeys()
         }
         .alert(
             "The ROM can't be used", isPresented: Binding(get: { model.problem != nil }, set: { _ in model.problem = nil }),
@@ -94,6 +110,11 @@ struct CalculatorView: View {
             .background(shape.stroke(Color.black, lineWidth: 2.5).blur(radius: 0.6).offset(y: -0.5))
             .frame(width: Metrics.glass.width, height: Metrics.glass.height)
             .offset(x: Metrics.glass.minX, y: Metrics.glass.minY)
+    }
+
+    private func releaseTypedKeys() {
+        typed.forEach(model.keyUp)
+        typed = []
     }
 
     /// Mac keyboard shortcuts for the unshifted keys.

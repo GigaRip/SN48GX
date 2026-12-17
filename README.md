@@ -58,7 +58,7 @@ The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip
 | `SN48GX/HP48GX-R.rom` | HP's ROM, version R |
 | `SN48GX/ROM.swift`, `Storage.swift` | Reading a ROM, and what is kept between launches |
 | `SN48GX/CalculatorModel.swift` | Runs the machine in real time and joins it to the face |
-| `SN48GXTests/` | Every processor instruction checked against a model, whole-machine tests that include HP's own self-test, and a tour of the features |
+| `SN48GXTests/` | Every processor instruction checked against a model, whole-machine tests that include HP's own self-test, a tour of the features, and rough treatment |
 | `SN48GX/KeyLayout.swift` | The keys, their legends and every position, measured on a photograph |
 | `SN48GX/FaceplateView.swift` | The case, panel, display surround, nameplate and printed legends |
 | `SN48GX/KeyView.swift` | Key caps and how they move |

@@ -32,6 +32,14 @@ final class Saturn {
         var keyboardInterrupts = true
         var keyInterruptPending = false
         var asleep = false
+
+        /// False for what no processor could hold, as when read from a damaged file.
+        var isPossible: Bool {
+            let addresses = returnStack + [d0, d1, pc]
+            return working.count == 4 && scratch.count == 5 && returnStack.count == 8
+                && addresses.allSatisfy { 0...0xFFFFF ~= $0 } && 0...0xF ~= p && 0...0xFFFF ~= status
+                && 0...0xF ~= hardwareStatus && 0...0xFFF ~= out
+        }
     }
 
     /// A run of nibbles in a register.
@@ -48,6 +56,8 @@ final class Saturn {
 
     private static let a = 0, b = 1, c = 2, d = 3
     private static let stickyBit = 2
+    /// How many times its limit of work a catch-up can hold altogether.
+    private static let longestCatchUp = 240
 
     /// Destination and source for the sixteen forms of each two-register group.
     private static let sums = [(a, b), (b, c), (c, a), (d, c), (a, a), (b, b), (c, c), (d, d), (b, a), (c, b), (a, c), (c, d)]
@@ -71,16 +81,28 @@ final class Saturn {
     // MARK: - Running
 
     /// Runs for a number of clock cycles, keeping the timers in step. Time asleep is free, so
-    /// `awakeLimit` can cut short a long catch-up that turns out to be real work.
+    /// only a long catch-up that turns out to be real work needs a limit. After `awakeLimit`
+    /// cycles without a sleep the work is held still, and time goes on without it to the next
+    /// timer. A catch-up with too many of those in it is cut short in the same way.
     func run(cycles count: Int, awakeLimit: Int = .max) {
         let end = cycles + count
-        var awake = 0
-        while cycles < end, awake < awakeLimit {
+        var awake = 0, worked = 0
+        while cycles < end {
+            if awake >= awakeLimit {
+                worked += awake
+                awake = 0
+                let isLast = worked / awakeLimit >= Self.longestCatchUp
+                cycles = max(cycles, hardware.skip(until: end, pastTimer: isLast))
+                if isLast { return }
+            }
             if state.asleep {
                 if hardware.timerWake || hardware.timerInterrupt || state.keyInterruptPending {
                     state.asleep = false
                 } else {
                     cycles = hardware.sleep(until: end)
+                    worked += awake
+                    awake = 0
+                    if worked / awakeLimit >= Self.longestCatchUp { awake = awakeLimit }
                 }
             }
             if !state.asleep {
