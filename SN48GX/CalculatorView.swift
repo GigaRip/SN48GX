@@ -14,12 +14,14 @@ struct CalculatorView: View {
     @FocusState private var focused: Bool
     /// Keys now held down on the Mac keyboard, as against with the mouse.
     @State private var typed: Set<Key> = []
+    @State private var isTakingCardOut = false
     /// The same stored setting `KeySound` reads. Held as view state so the menu follows it.
     @AppStorage(KeySound.defaultsKey) private var keyClick = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            FaceplateView()
+            FaceplateView(isExpanded: model.isExpanded)
+            memoryLabel
             display
             ForEach(KeyLayout.keys) { spec in
                 let frame = KeyLayout.frame(of: spec.key)
@@ -44,6 +46,7 @@ struct CalculatorView: View {
             Divider()
             Toggle("Key Click", isOn: $keyClick)
             Divider()
+            Menu("Memory") { memoryChoices }
             Button("Choose ROM…") { model.chooseROM() }
             Button("Reset Calculator") { model.reset() }
             Divider()
@@ -81,9 +84,37 @@ struct CalculatorView: View {
             releaseTypedKeys()
         }
         .alert(
-            "The ROM can't be used", isPresented: Binding(get: { model.problem != nil }, set: { _ in model.problem = nil }),
-            actions: {}, message: { Text(model.problem ?? "") })
+            model.problem?.title ?? "", isPresented: Binding(get: { model.problem != nil }, set: { _ in model.problem = nil }),
+            actions: {}, message: { Text(model.problem?.reason ?? "") })
+        .alert("Go back to 128K?", isPresented: $isTakingCardOut) {
+            Button("Go Back to 128K") { model.setExpanded(false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Everything stored is kept if it fits in 128K. If it doesn't, nothing is changed.")
+        }
         .onAppear { focused = true }
+    }
+
+    /// The memory size printed on the case doubles as a menu to change it.
+    private var memoryLabel: some View {
+        Menu { memoryChoices } label: { Color.clear.contentShape(Rectangle()) }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityLabel(model.isExpanded ? "256K RAM" : "128K RAM")
+            .frame(width: Metrics.memoryLabel.width, height: Metrics.memoryLabel.height)
+            .offset(x: Metrics.memoryLabel.minX, y: Metrics.memoryLabel.minY)
+    }
+
+    private var memoryChoices: some View {
+        Picker("Memory", selection: Binding(get: { model.isExpanded }, set: { expanded in
+            if expanded { model.setExpanded(true) } else if model.isExpanded { isTakingCardOut = true }
+        })) {
+            Text("128K").tag(false)
+            Text("256K, with a Memory Card").tag(true)
+        }
+        .pickerStyle(.inline)
+        .labelsHidden()
     }
 
     /// The glass, set below the recess so that its upper edge lies in shadow.

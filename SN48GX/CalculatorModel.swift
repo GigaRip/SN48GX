@@ -24,8 +24,10 @@ final class CalculatorModel {
     private(set) var annunciators: Hardware.Annunciators = []
     /// Keys now down, whether by the mouse or on the Mac keyboard.
     private(set) var heldKeys: Set<Key> = []
-    /// Why the last ROM chosen can't be used.
-    var problem: String?
+    /// True while a memory card is doubling the calculator's 128K.
+    private(set) var isExpanded = false
+    /// Why what was last asked for can't be done.
+    var problem: (title: String, reason: String)?
 
     @ObservationIgnored private var processor: Saturn?
     @ObservationIgnored private var romVersion = ""
@@ -64,9 +66,25 @@ final class CalculatorModel {
         do {
             start(try Storage.adoptROM(from: url))
         } catch {
-            problem = error.localizedDescription
+            problem = ("The ROM can't be used", error.localizedDescription)
         }
     }
+
+    // MARK: - Memory
+
+    /// Gives the calculator 256K, or takes it back to 128K, keeping all that is in it.
+    func setExpanded(_ expanded: Bool) {
+        guard let processor, expanded != isExpanded else { return }
+        do {
+            self.processor = try MemoryExpansion.change(processor, toExpanded: expanded)
+            keyEvents = []
+            save()
+        } catch {
+            problem = ("The memory can't be changed", error.localizedDescription)
+        }
+    }
+
+    // MARK: - Starting
 
     /// Starts the machine. Its memory is kept unless it was left by a different ROM version.
     private func start(_ rom: ROM) {
@@ -125,6 +143,7 @@ final class CalculatorModel {
         if newScreen != screen { screen = newScreen }
         let newAnnunciators = processor.hardware.annunciators
         if newAnnunciators != annunciators { annunciators = newAnnunciators }
+        if processor.hardware.cardIsMerged != isExpanded { isExpanded.toggle() }
 
         if Date().timeIntervalSince(lastSave).magnitude > Self.secondsBetweenSaves { save() }
     }

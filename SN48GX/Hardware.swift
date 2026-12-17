@@ -7,18 +7,26 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // -----------------------------------------------------------------------------
 
-/// Everything on the HP 48GX's bus: the ROM, 128K of RAM, and the chip that looks after
-/// the display, the timers and the keyboard. Every address names a nibble.
+/// Everything on the HP 48GX's bus: the ROM, 128K of RAM, perhaps as much again on a card, and
+/// the chip that looks after the display, the timers and the keyboard. Every address names a nibble.
 final class Hardware {
     struct State: Codable, Equatable {
         var ram = [UInt8](repeating: 0, count: Hardware.ramSize)
+        /// The memory card in port 1, if there is one.
+        fileprivate(set) var card: [UInt8]?
         var registers = [UInt8](repeating: 0, count: 64)
         var devices = Device.unconfigured
         var crc = 0
         var timer1 = 0
         var timer2: UInt32 = 0
 
-        /// The RAM is left out, as it is saved far more compactly by itself.
+        /// Puts back what was saved apart from the rest.
+        mutating func restore(ram: [UInt8], card: [UInt8]?) {
+            self.ram = ram
+            self.card = card
+        }
+
+        /// The RAM and the card are left out, as they are saved far more compactly by themselves.
         private enum CodingKeys: CodingKey { case registers, devices, crc, timer1, timer2 }
 
         /// False for what no machine could hold, as when read from a damaged file.
@@ -26,6 +34,7 @@ final class Hardware {
             ram.count == Hardware.ramSize && (ram + registers).allSatisfy { $0 < 16 } && registers.count == 64
                 && devices.map(\.identity) == Device.unconfigured.map(\.identity) && devices.allSatisfy(\.isPossible)
                 && 0...0xFFFF ~= crc && 0...0xF ~= timer1
+                && card.map { $0.count == Hardware.ramSize && $0.allSatisfy { $0 < 16 } } != false
         }
     }
 
@@ -72,7 +81,8 @@ final class Hardware {
     }
 
     private enum Register {
-        static let bitOffset = 0x00, crc = 0x04, annunciators = 0x0B, cardControl = 0x0E, requests = 0x19
+        static let bitOffset = 0x00, crc = 0x04, annunciators = 0x0B, cardControl = 0x0E, cardStatus = 0x0F
+        static let requests = 0x19
         static let displayStart = 0x20, lineOffset = 0x25, lineCount = 0x28
         static let timer1Control = 0x2E, timer2Control = 0x2F, menuStart = 0x30
         static let timer1 = 0x37, timer2 = 0x38
@@ -85,7 +95,10 @@ final class Hardware {
     static let cyclesPerTick = clockRate / 8192
 
     private static let pageSize = 0x1000
-    private enum Page { case empty, rom(Int), ram(Int) }
+    private enum Page { case empty, rom(Int), ram(Int), card(Int) }
+    /// Where HP's ROM keeps the address that its memory ends at, and what that is without a card.
+    private static let memoryEnd = 0x7E8..<0x7ED
+    private static let ownMemoryEnd = 0xC0000
 
     private(set) var state: State
     private let rom: [UInt8]
@@ -110,6 +123,30 @@ final class Hardware {
         updateTimerRequests()
     }
 
+    func copy() -> Hardware { Hardware(rom: rom, state: state) }
+
+    private init(rom: [UInt8], state: State) {
+        self.rom = rom
+        self.state = state
+        mapPages()
+        updateTimerRequests()
+    }
+
+    // MARK: - The card
+
+    var hasCard: Bool { state.card != nil }
+    /// Whether the card counts as ordinary memory, rather than as a port of its own.
+    var cardIsMerged: Bool {
+        hasCard && state.ram[Self.memoryEnd].reversed().reduce(0) { $0 << 4 | Int($1) } > Self.ownMemoryEnd
+    }
+
+    /// Puts a blank 128K card in port 1, or takes out the one there. HP says to do so only
+    /// with the calculator off.
+    func setCard(_ isIn: Bool) {
+        state.card = isIn ? [UInt8](repeating: 0, count: Self.ramSize) : nil
+        mapPages()
+    }
+
     // MARK: - Memory
 
     /// Works out what each 4K page shows. The registers are smaller than a page, so they
@@ -122,8 +159,10 @@ final class Hardware {
             let address = index * Self.pageSize
             if state.devices[1].contains(address) {
                 pages[index] = .ram(address & (Self.ramSize - 1))
+            } else if hasCard, state.devices[3].contains(address) {
+                pages[index] = .card(address & (Self.ramSize - 1))
             } else if state.devices[2...].contains(where: { $0.contains(address) }) {
-                // The ports are empty, and nothing is behind the bank switch.
+                // An empty port. Port 2 always is, and nothing is behind the bank switch.
                 pages[index] = .empty
             } else {
                 pages[index] = .rom(wholeROM ? address : address & 0x7FFFF)
@@ -137,6 +176,7 @@ final class Hardware {
         switch pages[address >> 12] {
         case .rom(let start): return rom[start | address & 0xFFF]
         case .ram(let start): return state.ram[start | address & 0xFFF]
+        case .card(let start): return state.card![start | address & 0xFFF]
         case .empty: return 0
         }
     }
@@ -151,7 +191,11 @@ final class Hardware {
 
     func write(_ address: Int, _ nibble: UInt8) {
         if address & ~63 == registerBase { return writeRegister(address & 63, nibble) }
-        if case .ram(let start) = pages[address >> 12] { state.ram[start | address & 0xFFF] = nibble }
+        switch pages[address >> 12] {
+        case .ram(let start): state.ram[start | address & 0xFFF] = nibble
+        case .card(let start): state.card![start | address & 0xFFF] = nibble
+        case .rom, .empty: break
+        }
     }
 
     // MARK: - Configuration
@@ -198,8 +242,11 @@ final class Hardware {
         switch index {
         case Register.crc..<Register.crc + 4:
             return UInt8(state.crc >> ((index - Register.crc) * 4) & 0xF)
-        case 0x08, 0x0F, 0x11, 0x12, 0x14, 0x15, 0x18:
-            // Good batteries, no cards, and nothing on the serial port.
+        case Register.cardStatus:
+            // One bit for a card in port 1, and one for its being writable.
+            return hasCard ? 0b1010 : 0
+        case 0x08, 0x11, 0x12, 0x14, 0x15, 0x18:
+            // Good batteries, and nothing on the serial port.
             return 0
         case Register.requests:
             return anyKeyDown ? 8 : 0
@@ -300,6 +347,9 @@ final class Hardware {
         return min(end, nextTick)
     }
 
+    /// Puts the clock back, after time has been let run that was not really there.
+    func rewindClock(cycles: Int) { state.timer2 &+= UInt32(cycles / Self.cyclesPerTick) }
+
     private func advance(ticks count: Int) {
         guard count > 0 else { return }
         nextTick += count * Self.cyclesPerTick
@@ -331,6 +381,8 @@ final class Hardware {
 
     // MARK: - Display
 
+    var isOn: Bool { register(Register.bitOffset, nibbles: 1) & 8 != 0 }
+
     var annunciators: Annunciators {
         let value = register(Register.annunciators, nibbles: 2)
         return value & 0x80 == 0 ? [] : Annunciators(rawValue: value & 0x3F)
@@ -340,7 +392,7 @@ final class Hardware {
     var screen: Bitmap {
         var bitmap = Bitmap()
         let control = register(Register.bitOffset, nibbles: 1)
-        guard control & 8 != 0 else { return bitmap }
+        guard isOn else { return bitmap }
         let offset = control & 7
         let menuLine = register(Register.lineCount, nibbles: 2) & 0x3F + 1
         // Signed, twelve bits.

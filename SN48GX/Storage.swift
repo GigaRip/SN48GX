@@ -17,6 +17,8 @@ enum Storage {
         var processor: Saturn.State
         var hardware: Hardware.State
         var ram: Data
+        /// Missing from files saved before there were cards.
+        var card: Data?
         var romVersion: String
         var date: Date
     }
@@ -73,7 +75,7 @@ enum Storage {
     static func loadMemory(for rom: ROM) -> Memory? {
         guard let data = try? Data(contentsOf: memoryFile) else { return nil }
         if var memory = try? PropertyListDecoder().decode(Memory.self, from: data) {
-            memory.hardware.ram = [UInt8](memory.ram)
+            memory.hardware.restore(ram: [UInt8](memory.ram), card: memory.card.map { [UInt8]($0) })
             if memory.hardware.isPossible, memory.processor.isPossible {
                 return memory.romVersion == rom.version ? memory : nil
             }
@@ -87,7 +89,8 @@ enum Storage {
     static func save(_ processor: Saturn, romVersion: String) {
         let hardware = processor.hardware.state
         let memory = Memory(
-            processor: processor.state, hardware: hardware, ram: Data(hardware.ram), romVersion: romVersion, date: Date())
+            processor: processor.state, hardware: hardware, ram: Data(hardware.ram),
+            card: hardware.card.map { Data($0) }, romVersion: romVersion, date: Date())
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         do {

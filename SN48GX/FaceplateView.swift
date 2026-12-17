@@ -11,6 +11,8 @@ import SwiftUI
 
 /// Everything behind the keys: the case, the panel and what is printed on it.
 struct FaceplateView: View {
+    var isExpanded = false
+
     static let bodyShape = UnevenRoundedRectangle(
         topLeadingRadius: 12, bottomLeadingRadius: 31, bottomTrailingRadius: 31, topTrailingRadius: 12,
         style: .continuous)
@@ -25,7 +27,7 @@ struct FaceplateView: View {
                 .frame(width: Metrics.panel.width, height: Metrics.panel.height)
                 .offset(x: Metrics.panel.minX, y: Metrics.panel.minY)
             displayRecess
-            Nameplate()
+            Nameplate(memory: isExpanded ? "256K RAM" : "128K RAM")
             printing
         }
         .frame(width: Metrics.bodySize.width, height: Metrics.bodySize.height, alignment: .topLeading)
@@ -181,6 +183,8 @@ struct FaceplateView: View {
 
 /// The maker's badge, the model number and the G series emblem across the top.
 private struct Nameplate: View {
+    let memory: String
+
     var body: some View {
         Canvas { context, _ in
             let white = GraphicsContext.Shading.color(Palette.cream.mix(with: .white, by: 0.35))
@@ -202,7 +206,7 @@ private struct Nameplate: View {
 
             drawEmblem(in: &context)
             let memory = LegendArt.lettering(
-                "128K RAM", font: "HelveticaNeue-BoldItalic", cap: 7, squeeze: 0.86, tracking: 0.6, weight: 0.2)
+                memory, font: "HelveticaNeue-BoldItalic", cap: 7, squeeze: 0.86, tracking: 0.6, weight: 0.2)
             context.fill(
                 memory.placed(centre: 309.5, baseline: 62), with: .color(Palette.letter.mix(with: .black, by: 0.18)))
         }
