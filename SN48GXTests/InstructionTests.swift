@@ -467,6 +467,38 @@ final class InstructionTests: XCTestCase {
         }
     }
 
+    /// HP's codes for the scratch registers leave three over, which repeat R1 to R3.
+    func testSpareScratchCodes() {
+        for (code, scratch) in [(5, 1), (6, 2), (7, 3)] {
+            check("10" + hex(code), "R=A") { $0.scratch[scratch] = $0.working[0] }
+            check("11" + hex(code + 8), "C=R") { $0.working[2] = $0.scratch[scratch] }
+        }
+    }
+
+    /// The ROM can interrupt itself, or make it look as if a card has been pulled out, by writing
+    /// to the card control register.
+    func testInterruptsItself() {
+        let card = 0x10E
+        func write(_ nibble: UInt64, ready: Bool) -> Saturn.State {
+            for (offset, digit) in "15C0".enumerated() { hardware.write(Self.code + offset, UInt8(digit.hexDigitValue!)) }
+            var state = Saturn.State()
+            state.working[2] = nibble
+            state.d0 = card
+            state.pc = Self.code
+            state.interruptsReady = ready
+            processor.state = state
+            processor.step()
+            // What follows is a run of RTNSXM, at both addresses.
+            processor.step()
+            return processor.state
+        }
+        XCTAssertFalse(write(1, ready: true).interruptsReady)
+        XCTAssertFalse(write(1, ready: false).interruptsReady)
+        XCTAssertTrue(write(0, ready: true).interruptsReady)
+        XCTAssertEqual(write(2, ready: true).hardwareStatus & 8, 8)
+        XCTAssertEqual(write(0, ready: true).hardwareStatus & 8, 0)
+    }
+
     func testConstantsLoadedFromP() {
         for count in 1...16 {
             let constant = (0..<count).map { _ in Int.random(in: 0...15) }

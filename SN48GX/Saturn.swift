@@ -102,7 +102,14 @@ final class Saturn {
     }
 
     func step() {
-        if state.interruptsReady, state.keyInterruptPending || hardware.timerInterrupt {
+        if hardware.modulePulled {
+            hardware.modulePulled = false
+            state.hardwareStatus |= 8
+        }
+        // One that the ROM asks for while it is servicing another is lost, not kept.
+        let softwareInterrupt = hardware.softwareInterrupt
+        hardware.softwareInterrupt = false
+        if state.interruptsReady, state.keyInterruptPending || hardware.timerInterrupt || softwareInterrupt {
             state.keyInterruptPending = false
             state.interruptsReady = false
             push(state.pc)
@@ -493,7 +500,8 @@ final class Saturn {
 
     /// Stores to, recalls from, or exchanges with a scratch register.
     private func exchangeScratch(_ operation: Int, _ register: Int, _ scratch: Int, _ field: Field) {
-        guard scratch < state.scratch.count else { return unknown(scratch) }
+        // The codes after R4 reach R1 to R3 again.
+        let scratch = scratch < 5 ? scratch : scratch - 4
         cycles += field.count
         let held = get(register, field)
         if operation != 0 { set(register, field, state.scratch[scratch] >> UInt64(field.shift)) }

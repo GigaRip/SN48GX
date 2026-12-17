@@ -62,7 +62,7 @@ final class Hardware {
     }
 
     private enum Register {
-        static let bitOffset = 0x00, crc = 0x04, annunciators = 0x0B, requests = 0x19
+        static let bitOffset = 0x00, crc = 0x04, annunciators = 0x0B, cardControl = 0x0E, requests = 0x19
         static let displayStart = 0x20, lineOffset = 0x25, lineCount = 0x28
         static let timer1Control = 0x2E, timer2Control = 0x2F, menuStart = 0x30
         static let timer1 = 0x37, timer2 = 0x38
@@ -88,6 +88,10 @@ final class Hardware {
     private(set) var nextTick = Hardware.cyclesPerTick
     private(set) var timerInterrupt = false
     private(set) var timerWake = false
+    /// Raised when the ROM interrupts itself, and lowered by the processor once it has seen it.
+    var softwareInterrupt = false
+    /// Raised when the ROM asks for it to look as if a card has been pulled out.
+    var modulePulled = false
 
     init(rom: ROM, state: State = State()) {
         self.rom = rom.nibbles
@@ -213,6 +217,9 @@ final class Hardware {
         case Register.crc..<Register.crc + 4:
             let shift = (index - Register.crc) * 4
             state.crc = state.crc & ~(0xF << shift) | Int(nibble) << shift
+        case Register.cardControl:
+            if nibble & 1 != 0 { softwareInterrupt = true }
+            if nibble & 2 != 0 { modulePulled = true }
         case Register.lineCount + 1:
             mapPages()
         case Register.timer1:
