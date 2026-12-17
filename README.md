@@ -16,6 +16,8 @@ The same menu puts a 4 MB card in port 2. Like the real one it doesn't add to th
 
 Right-click the case to choose another ROM, change the memory, reset the calculator, turn on the key click, or quit.
 
+SN-48GX checks for updates by itself, and Check for Updates in the SN-48GX menu checks at once.
+
 The built-in ROM is version R. To match a calculator with a different one, choose a 512K image of it, or a zip archive of one. Versions K, L, M and P also work. Changing to a different version starts with empty memory.
 
 | Mac key | Calculator key |
@@ -71,6 +73,11 @@ The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip
 | `SN48GX/LCDView.swift`, `Bitmap.swift` | The display, its pixels and the sample screen |
 | `SN48GX/Grain.swift`, `Palette.swift` | The case texture and the colours |
 | `SN48GX/CalculatorView.swift` | Puts the front together; menu, dragging and Mac keyboard |
+| `SN48GX/CheckForUpdatesView.swift`, `Info.plist` | Updates, through Sparkle |
+| `release.sh` | Builds, signs, notarizes and publishes a release |
+| `build-release.sh` | Builds a signed copy for testing on another Mac without publishing |
+| `packaging/` | The disk image background, volume icon renderer and release-notes stylesheet |
+| `ReleaseNotes/` | One file of release notes per version |
 | `Tools/make-screenshots.swift` | Regenerates the screenshot |
 | `Tools/make-icon.swift` | Regenerates the app icon |
 

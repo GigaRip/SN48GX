@@ -31,3 +31,6 @@ playground.xcworkspace
 gxrom-*
 sxrom-*
 sn-48gx-documentation/
+
+# Wrangler working files
+.wrangler/

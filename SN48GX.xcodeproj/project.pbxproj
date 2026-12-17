@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5A48C0000000000000000050 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 5A48C0000000000000000052 /* Sparkle */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		5A48C0000000000000000030 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,9 +25,22 @@
 		5A48C0000000000000000003 /* SN48GXTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SN48GXTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5A48C0000000000000000053 /* Exceptions for "SN48GX" folder in "SN48GX" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 5A48C0000000000000000010 /* SN48GX */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5A48C0000000000000000004 /* SN48GX */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5A48C0000000000000000053 /* Exceptions for "SN48GX" folder in "SN48GX" target */,
+			);
 			path = SN48GX;
 			sourceTree = "<group>";
 		};
@@ -39,6 +56,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5A48C0000000000000000050 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -89,6 +107,9 @@
 				5A48C0000000000000000004 /* SN48GX */,
 			);
 			name = SN48GX;
+			packageProductDependencies = (
+				5A48C0000000000000000052 /* Sparkle */,
+			);
 			productName = SN48GX;
 			productReference = 5A48C0000000000000000002 /* SN-48GX.app */;
 			productType = "com.apple.product-type.application";
@@ -142,6 +163,9 @@
 			);
 			mainGroup = 5A48C0000000000000000006;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5A48C0000000000000000051 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5A48C0000000000000000007 /* Products */;
 			projectDirPath = "";
@@ -244,6 +268,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SN48GX/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "SN-48GX";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 GigaRip LLC. Licensed under MIT or Apache-2.0.";
@@ -270,6 +295,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SN48GX/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "SN-48GX";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 GigaRip LLC. Licensed under MIT or Apache-2.0.";
@@ -347,6 +373,24 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		5A48C0000000000000000051 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.9.4;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5A48C0000000000000000052 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5A48C0000000000000000051 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5A48C0000000000000000001 /* Project object */;
 }
