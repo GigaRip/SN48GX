@@ -67,6 +67,7 @@ The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip
 | `SN48GX/Grain.swift`, `Palette.swift` | The case texture and the colours |
 | `SN48GX/CalculatorView.swift` | Puts the front together; menu, dragging and Mac keyboard |
 | `Tools/make-screenshots.swift` | Regenerates the screenshot |
+| `Tools/make-icon.swift` | Regenerates the app icon |
 
 ## License
 
