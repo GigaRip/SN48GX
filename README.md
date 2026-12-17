@@ -22,6 +22,16 @@ The built-in ROM is version R. To match a calculator with a different one, choos
 | Forward Delete | DEL |
 | Escape | ON |
 
+For the commands that need ON held down, hold Escape and click the other key:
+
+| Keys | What it does |
+|---|---|
+| ON and C | Stops whatever is running and clears the stack |
+| ON and D | HP's menu of hardware tests |
+| ON and E | HP's self-test, over and over, showing `OK-48` after each pass |
+
+ON and C ends either of the tests.
+
 ## Building
 
 ```bash
@@ -32,13 +42,12 @@ xcodebuild -project SN48GX.xcodeproj -scheme SN48GX -derivedDataPath build build
 xcodebuild -project SN48GX.xcodeproj -scheme SN48GX -derivedDataPath build test
 ```
 
-The test of the other ROM versions is skipped unless the archives `gxrom-k.zip` to `gxrom-p.zip` are in `../sn-48gx-documentation`.
+The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip` to `gxrom-p.zip` are in `../sn-48gx-documentation`.
 
-## Not emulated or tested
+## Not emulated
 
 - The beeper, the serial port, infrared and plug-in cards.
 - Exact instruction timings. The speed is close to the original's, but not measured against one.
-- Combinations with ON, such as ON and C together, have not been tested.
 
 ## Project layout
 
@@ -49,7 +58,7 @@ The test of the other ROM versions is skipped unless the archives `gxrom-k.zip` 
 | `SN48GX/HP48GX-R.rom` | HP's ROM, version R |
 | `SN48GX/ROM.swift`, `Storage.swift` | Reading a ROM, and what is kept between launches |
 | `SN48GX/CalculatorModel.swift` | Runs the machine in real time and joins it to the face |
-| `SN48GXTests/` | Processor tests, and whole-machine tests that run the ROMs |
+| `SN48GXTests/` | Every processor instruction checked against a model, and whole-machine tests that include HP's own self-test |
 | `SN48GX/KeyLayout.swift` | The keys, their legends and every position, measured on a photograph |
 | `SN48GX/FaceplateView.swift` | The case, panel, display surround, nameplate and printed legends |
 | `SN48GX/KeyView.swift` | Key caps and how they move |

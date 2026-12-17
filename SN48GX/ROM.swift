@@ -44,6 +44,9 @@ struct ROM {
             nibbles.append(highFirst ? byte >> 4 : byte & 0xF)
             nibbles.append(highFirst ? byte & 0xF : byte >> 4)
         }
+        // Dumps are made with the registers in their usual place, and so hold what those happened
+        // to contain instead of the ROM behind them. It is blank, going by the ROM's own checksum.
+        nibbles.replaceSubrange(0x100..<0x140, with: repeatElement(0, count: 0x40))
         self.nibbles = nibbles
 
         // The text sits at the same place in every version.

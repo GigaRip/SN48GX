@@ -10,8 +10,8 @@
 import XCTest
 @testable import SN48GX
 
-/// The whole machine running HP's ROMs. Only version R is in this repository, so the test of
-/// the others is skipped unless their archives are in `sn-48gx-documentation` beside it.
+/// The whole machine running HP's ROMs. Only version R is in this repository, so the tests of
+/// the others are skipped unless their archives are in `sn-48gx-documentation` beside it.
 final class MachineTests: XCTestCase {
     private final class Machine {
         let processor: Saturn
@@ -33,18 +33,50 @@ final class MachineTests: XCTestCase {
             wait(2)
         }
 
+        /// Holds ON while pressing another key, which the ROM looks for as a command.
+        func pressWithON(_ key: Key) {
+            for (key, down) in [(Key.on, true), (key, true), (key, false), (.on, false)] {
+                processor.hardware.setKey(key, down: down)
+                processor.keysChanged(pressed: down)
+                wait(0.15)
+            }
+        }
+
         /// Level 1 of the stack, read back from its pixels.
-        var levelOne: String {
+        var levelOne: String { text(top: 46) }
+        var topLine: String { text(top: 0) }
+
+        private func text(top: Int) -> String {
             let screen = processor.hardware.screen
             return String((0..<22).map { cell in
                 let shape = (0..<9).map { y in
-                    String((0..<5).map { screen[cell * 6 + $0, 46 + y] ? "#" : "." })
+                    String((0..<5).map { screen[cell * 6 + $0, top + y] ? "#" : "." })
                 }
-                return PixelFont.large.glyphs.first { $0.value == shape }?.key ?? (shape.joined().contains("#") ? "?" : " ")
+                let known = PixelFont.large.glyphs.first { $0.value == shape }?.key
+                    ?? MachineTests.testGlyphs.first { $0.value == shape.joined(separator: "/") }?.key
+                return known ?? (shape.joined().contains("#") ? "?" : " ")
             }).trimmingCharacters(in: .whitespaces)
         }
     }
 
+    /// The characters that HP's tests show, which are shorter than those of the stack.
+    private static let testGlyphs: [Character: String] = [
+        "1": "..#../.##../..#../..#../..#../..#../.###./...../.....",
+        "2": ".###./#...#/....#/..##./.#.../#..../#####/...../.....",
+        "4": "...#./..##./.#.#./#..#./#####/...#./...#./...../.....",
+        "8": ".###./#...#/#...#/.###./#...#/#...#/.###./...../.....",
+        "-": "...../...../...../#####/...../...../...../...../.....",
+        "A": ".###./#...#/#...#/#####/#...#/#...#/#...#/...../.....",
+        "B": "####./#...#/#...#/####./#...#/#...#/####./...../.....",
+        "D": "###../#..#./#...#/#...#/#...#/#..#./###../...../.....",
+        "F": "#####/#..../#..../####./#..../#..../#..../...../.....",
+        "I": ".###./..#../..#../..#../..#../..#../.###./...../.....",
+        "K": "#...#/#..#./#.#../##.../#.#../#..#./#...#/...../.....",
+        "L": "#..../#..../#..../#..../#..../#..../#####/...../.....",
+        "M": "#...#/##.##/#.#.#/#.#.#/#...#/#...#/#...#/...../.....",
+        "O": ".###./#...#/#...#/#...#/#...#/#...#/.###./...../.....",
+        "R": "####./#...#/#...#/####./#.#../#..#./#...#/...../.....",
+    ]
     private static let archives = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "sn-48gx-documentation")
@@ -76,7 +108,9 @@ final class MachineTests: XCTestCase {
 
     func testEveryVersionStartsAndCalculates() throws {
         for version in ["K", "L", "M", "P", "R"] {
-            XCTAssertEqual(try rom(version).version, version)
+            // Fetched outside the assertion, which would report a skip as a failure.
+            let rom = try rom(version)
+            XCTAssertEqual(rom.version, version)
             let machine = try started(version)
             machine.press([.d3, .d5, .d5, .enter, .d1, .d1, .d3, .divide])
             XCTAssertEqual(machine.levelOne, "1:       3.14159292035", version)
@@ -106,6 +140,49 @@ final class MachineTests: XCTestCase {
             machine.press(keys)
             XCTAssertEqual(machine.levelOne, "1:" + String(repeating: " ", count: 20 - expected.count) + expected)
         }
+    }
+
+    /// Each ROM adds up its own contents, and tries every nibble of the RAM.
+    func testPassesHPsSelfTest() throws { try checkSelfTest(["R"]) }
+    func testOtherVersionsPassHPsSelfTest() throws { try checkSelfTest(["K", "L", "M", "P"]) }
+
+    private func checkSelfTest(_ versions: [String]) throws {
+        for version in versions {
+            let machine = try started(version)
+            machine.pressWithON(.e)
+            var seen = Set<String>()
+            for _ in 0..<100 {
+                machine.wait(0.1)
+                seen.insert(machine.topLine)
+            }
+            XCTAssertTrue(seen.contains("OK-48"), "\(version) \(seen)")
+            XCTAssertFalse(seen.contains { $0.contains("FAIL") }, "\(version) \(seen)")
+        }
+    }
+
+    /// HP's keyboard test, from the menu of tests that ON and D brings up, wants every key in order.
+    func testPassesHPsKeyboardTest() throws {
+        var wrongOrder = Key.allCases
+        wrongOrder.swapAt(0, 1)
+        for (keys, result) in [(Key.allCases, "KBD1 OK"), (wrongOrder, "KBD1 FAIL")] {
+            let machine = try started()
+            machine.pressWithON(.d)
+            machine.wait(1.5)
+            machine.press([.e])
+            for key in keys {
+                machine.press([key])
+            }
+            XCTAssertTrue(machine.topLine.hasPrefix(result), machine.topLine)
+        }
+    }
+
+    func testONWithCClearsTheStack() throws {
+        let machine = try started()
+        machine.press([.d4, .d2, .enter])
+        XCTAssertTrue(machine.levelOne.hasSuffix(" 42"), machine.levelOne)
+        machine.pressWithON(.c)
+        machine.wait(3)
+        XCTAssertEqual(machine.levelOne, "1:")
     }
 
     func testMemorySurvivesARestart() throws {
