@@ -1,0 +1,134 @@
+// -----------------------------------------------------------------------------
+// Copyright © 2026 GigaRip LLC.
+//
+// Licensed under the MIT License or the Apache License, Version 2.0, at your
+// option. See LICENSE-MIT and LICENSE-APACHE in the repository root.
+//
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// -----------------------------------------------------------------------------
+
+import SwiftUI
+
+struct CalculatorView: View {
+    let model: CalculatorModel
+    @FocusState private var focused: Bool
+    /// The same stored setting `KeySound` reads. Held as view state so the menu follows it.
+    @AppStorage(KeySound.defaultsKey) private var keyClick = false
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            FaceplateView()
+            display
+            ForEach(KeyLayout.keys) { spec in
+                let frame = KeyLayout.frame(of: spec.key)
+                KeyView(
+                    spec: spec,
+                    isHeld: model.heldKeys.contains(spec.key),
+                    onDown: { model.keyDown(spec.key) },
+                    onUp: { model.keyUp(spec.key) })
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
+            }
+        }
+        .frame(width: Metrics.bodySize.width, height: Metrics.bodySize.height, alignment: .topLeading)
+        .contentShape(FaceplateView.bodyShape)
+        // With no title bar, the window controls live in a right-click menu on the case.
+        .contextMenu {
+            Button("About SN-48GX") {
+                NSApp.activate()
+                NSApp.orderFrontStandardAboutPanel(nil)
+            }
+            Button("Hide SN-48GX") { NSApp.hide(nil) }
+            Divider()
+            Toggle("Key Click", isOn: $keyClick)
+            Divider()
+            Button("Choose ROM…") { model.chooseROM() }
+            Button("Reset Calculator") { model.reset() }
+                .disabled(!model.hasROM)
+            Divider()
+            Button("Quit SN-48GX") { NSApp.terminate(nil) }
+        }
+        // The case itself is the drag handle. Keys still take their own clicks.
+        .gesture(WindowDragGesture())
+        .allowsWindowActivationEvents(true)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onKeyPress(phases: [.down, .up]) { press in
+            if press.modifiers.contains(.command) {
+                // There is no window to close separately from the app, so Cmd-W quits.
+                guard press.phase == .down, press.characters.lowercased() == "w" else { return .ignored }
+                NSApp.terminate(nil)
+                return .handled
+            }
+            guard let key = Self.key(for: press) else { return .ignored }
+            if press.phase == .down { model.keyDown(key) } else { model.keyUp(key) }
+            return .handled
+        }
+        .alert(
+            "The ROM can't be used", isPresented: Binding(get: { model.problem != nil }, set: { _ in model.problem = nil }),
+            actions: {}, message: { Text(model.problem ?? "") })
+        .onAppear { focused = true }
+    }
+
+    /// The glass, set below the recess so that its upper edge lies in shadow.
+    private var display: some View {
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        return LCDView(screen: model.screen, annunciators: model.annunciators)
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 8)
+            }
+            .overlay(alignment: .leading) {
+                LinearGradient(colors: [.black.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 5)
+            }
+            // A faint sheen across the glass.
+            .overlay(
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(0.10), location: 0),
+                        .init(color: .clear, location: 0.6),
+                    ],
+                    startPoint: .topLeading, endPoint: .bottomTrailing))
+            .clipShape(shape)
+            .background(shape.stroke(Color.black, lineWidth: 2.5).blur(radius: 0.6).offset(y: -0.5))
+            .frame(width: Metrics.glass.width, height: Metrics.glass.height)
+            .offset(x: Metrics.glass.minX, y: Metrics.glass.minY)
+    }
+
+    /// Mac keyboard shortcuts for the unshifted keys.
+    private static func key(for press: KeyPress) -> Key? {
+        switch press.key {
+        case .return: return .enter
+        case .delete: return .back
+        case .deleteForward: return .del
+        case .escape: return .on
+        case .upArrow: return .up
+        case .downArrow: return .down
+        case .leftArrow: return .left
+        case .rightArrow: return .right
+        case .space: return .space
+        default: break
+        }
+        switch press.characters {
+        case "0": return .d0
+        case "1": return .d1
+        case "2": return .d2
+        case "3": return .d3
+        case "4": return .d4
+        case "5": return .d5
+        case "6": return .d6
+        case "7": return .d7
+        case "8": return .d8
+        case "9": return .d9
+        case "+": return .add
+        case "-": return .subtract
+        case "*": return .multiply
+        case "/": return .divide
+        case ".": return .dot
+        case "'": return .quote
+        default: return nil
+        }
+    }
+}

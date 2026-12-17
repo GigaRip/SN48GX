@@ -1,0 +1,34 @@
+# macOS
+.DS_Store
+
+# Xcode build output
+build/
+DerivedData/
+*.xcresult
+
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+
+# Debug symbols and archives
+*.dSYM
+*.dSYM.zip
+*.ipa
+*.xcarchive
+
+# Playgrounds
+timeline.xctimeline
+playground.xcworkspace
+
+# HP's ROMs are not ours to redistribute. The reference photographs are kept locally too.
+gxrom-*
+sxrom-*
+*.rom
+sn-48gx-documentation/
