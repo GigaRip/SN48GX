@@ -21,7 +21,7 @@ struct CalculatorView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            FaceplateView(memory: memory)
+            FaceplateView(memory: memory, isAIAllowed: control.isAllowed)
             memoryLabel
             display
             ForEach(KeyLayout.keys) { spec in
@@ -132,9 +132,16 @@ struct CalculatorView: View {
     private var aiChoices: some View {
         Toggle("Allow an AI to Use the Calculator", isOn: Binding(get: { control.isAllowed }, set: { control.allow($0) }))
         Divider()
-        Button("Copy Command for Claude Code") { copy(MCPHelper.command) }
-        Button("Copy Settings for Other Apps") { copy(MCPHelper.settings) }
+        Button("Connect to Claude…") { control.connectToClaude() }
+        Menu("Other AI Apps") {
+            // What is copied names where the app is, so it is no use if that won't last.
+            Button("Copy Command for Claude Code") { if control.placementLasts() { copy(MCPHelper.command) } }
+            Button("Copy Settings for ChatGPT and Codex") { if control.placementLasts() { copy(MCPHelper.codexSettings) } }
+            Button("Copy Settings as JSON") { if control.placementLasts() { copy(MCPHelper.settings) } }
+        }
         Divider()
+        Button(control.undoable.last.map { "Undo the AI's \($0.what)" } ?? "Undo the AI's Last Change") { control.undo() }
+            .disabled(control.undoable.isEmpty)
         Menu("Go Back to Before an AI's Changes") {
             ForEach(control.keptMemories) { kept in
                 Button(kept.date.formatted(date: .abbreviated, time: .shortened)) { control.goBack(to: kept) }
@@ -151,7 +158,10 @@ struct CalculatorView: View {
     /// The glass, set below the recess so that its upper edge lies in shadow.
     private var display: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
-        return LCDView(screen: model.screen, annunciators: model.annunciators)
+        // The transmit annunciator is the 48's own sign that something outside is driving it, as
+        // in a transfer, so it is lit while an AI is at the keys.
+        let annunciators = model.annunciators.union(model.aiIsAtTheKeys ? .transmitting : [])
+        return LCDView(screen: model.screen, annunciators: annunciators)
             .overlay(alignment: .top) {
                 LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom)
                     .frame(height: 8)

@@ -40,19 +40,34 @@ ON and C ends either of the tests.
 
 ## Letting an AI use it
 
-An AI app that speaks the Model Context Protocol, such as Claude Code, can work the calculator on your screen. Right-click the case, choose AI Control, and turn on Allow an AI to Use the Calculator. Then Copy Command for Claude Code gives a command to paste into Terminal, and Copy Settings for Other Apps gives the same thing as JSON. Copy them again if you move the app.
+An AI app that speaks the Model Context Protocol can explore and work the calculator on your screen while you talk to it. Right-click the case and choose AI Control.
+
+- **Claude's desktop app:** choose Connect to Claude, and confirm in Claude when it asks to install SN-48GX.
+- **Claude Code, ChatGPT's desktop app, Codex and others:** Other AI Apps copies the command or settings each one needs. Copy them again if you move the app.
+
+Then ask for what you want: "give me a tour of my 48GX", "what's stored on it?", "show me how to solve an equation", "plot a polar rose".
 
 | Tool | What it does |
 |---|---|
-| `run` | Types RPL, runs it, and returns the stack and any message |
-| `read_stack` | Returns the stack in full, up to 20 levels, without disturbing the calculator |
+| `run` | Types RPL, runs it, and returns the stack and any message. It won't abandon what you are in the middle of |
+| `read_stack` | Returns the stack in full, up to 20 levels, with binary integers in decimal too |
+| `read_modes` | Returns the angle mode, base and word size, number format and other modes, and whether you are in the middle of something |
+| `list_variables` | Lists what is stored in a directory, with the free memory |
+| `read_variable` | Returns what is stored in a variable, such as a program's listing |
 | `read_screen` | Returns a picture of the display |
-| `press_keys` | Presses keys at a speed you can follow, and returns a picture of the display |
+| `press_keys` | Presses keys and returns a picture of the display, slowly if it is showing you how |
+| `undo` | Puts back what the AI last changed, unless you have pressed keys since |
 | `reset` | Holds ON and presses C, which clears the stack |
 
-The AI works your own calculator, so it can change or delete what is stored. The first time each AI session changes anything, a copy of the memory is kept, and Go Back to Before an AI's Changes in the same menu puts one back. The last ten are kept.
+The ones that read work on a copy, so they leave the calculator exactly as it was. There are also ready-made ways to start, which AI apps that show prompts will offer: a tour, a lesson in RPN, a look at what is stored, a plot, and writing a program.
 
-It is off until you turn it on. The AI app starts the calculator's own program as a helper, and the two talk through a file in the calculator's folder that only you can open. Nothing listens on the network.
+The AI works your own calculator alongside you: you can do part of something and ask it for help with the rest. If you are typing, or in a form or a plot, it leaves that alone unless you tell it to go ahead. Undo the AI's Last Change, in the same menu, puts the whole calculator back as it was before the AI's last step, which undoes anything you did since as well. It goes back up to 20 steps.
+
+It can change or delete what is stored. The first time each AI session changes anything, a copy of the memory is kept, and Go Back to Before an AI's Changes in the same menu puts one back. The last ten are kept.
+
+Whatever the AI reads from the calculator, such as the stack and what is stored, goes to the AI app you are using and its provider, and nowhere else.
+
+It is off until you turn it on, or choose Connect to Claude. The AI app starts the calculator's own program as a helper, and the two talk through a file in the calculator's folder that only you can open. Nothing listens on the network.
 
 ## Building
 
@@ -90,6 +105,7 @@ The tests of the other ROM versions are skipped unless the archives `gxrom-k.zip
 | `SN48GX/Grain.swift`, `Palette.swift` | The case texture and the colours |
 | `SN48GX/CalculatorView.swift` | Puts the front together; menu, dragging and Mac keyboard |
 | `SN48GX/MCPHelper.swift`, `ControlSocket.swift`, `AIControl.swift` | What an AI talks to, its connection to the calculator, and the tools |
+| `SN48GX/ClaudeConnection.swift` | The file that Claude's desktop app installs to find the calculator |
 | `SN48GX/ScreenReader.swift`, `StackContents.swift`, `Typing.swift` | Reading the display and the stack as text, and typing text on the keys |
 | `SN48GX/CheckForUpdatesView.swift`, `Info.plist` | Updates, through Sparkle |
 | `release.sh` | Builds, signs, notarizes and publishes a release |

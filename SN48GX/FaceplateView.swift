@@ -12,6 +12,8 @@ import SwiftUI
 /// Everything behind the keys: the case, the panel and what is printed on it.
 struct FaceplateView: View {
     var memory = "128K RAM"
+    /// Whether the model number reads 48GX+AI, as it does while an AI is allowed to use it.
+    var isAIAllowed = false
 
     static let bodyShape = UnevenRoundedRectangle(
         topLeadingRadius: 12, bottomLeadingRadius: 31, bottomTrailingRadius: 31, topTrailingRadius: 12,
@@ -27,7 +29,7 @@ struct FaceplateView: View {
                 .frame(width: Metrics.panel.width, height: Metrics.panel.height)
                 .offset(x: Metrics.panel.minX, y: Metrics.panel.minY)
             displayRecess
-            Nameplate(memory: memory)
+            Nameplate(memory: memory, isAIAllowed: isAIAllowed)
             printing
         }
         .frame(width: Metrics.bodySize.width, height: Metrics.bodySize.height, alignment: .topLeading)
@@ -184,6 +186,7 @@ struct FaceplateView: View {
 /// The maker's badge, the model number and the G series emblem across the top.
 private struct Nameplate: View {
     let memory: String
+    let isAIAllowed: Bool
 
     var body: some View {
         Canvas { context, _ in
@@ -201,7 +204,8 @@ private struct Nameplate: View {
             drawName(in: &context, with: white)
 
             let model = LegendArt.lettering(
-                "48GX", font: "HelveticaNeue-BoldItalic", cap: 13.2, squeeze: 0.72, tracking: 0.7, weight: 0.8)
+                isAIAllowed ? "48GX+AI" : "48GX", font: "HelveticaNeue-BoldItalic", cap: 13.2, squeeze: 0.72, tracking: 0.7,
+                weight: 0.8)
             context.fill(model.path.offsetBy(dx: 131.5, dy: 42), with: white)
 
             drawEmblem(in: &context)

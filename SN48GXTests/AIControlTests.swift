@@ -58,6 +58,12 @@ final class AIControlTests: XCTestCase {
         XCTAssertEqual(try stack(after: "9.8_m/s^2 #FFh"), ["# 255d", "'9.8_m/s^2'"])
     }
 
+    /// In another base, what a binary integer is in decimal, cut to the word size as the calculator has it.
+    func testGivesBinaryIntegersInDecimalToo() throws {
+        XCTAssertEqual(try stack(after: "HEX 16 STWS #BEEFh #12345h"), ["# 2345h = # 9029d", "# BEEFh = # 48879d"])
+        XCTAssertEqual(try stack(after: "BIN #5d \"#5d\""), ["\"#5d\"", "# 101b = # 5d"])
+    }
+
     func testReadsADeepStackAsFarAsItGoes() throws {
         let machine = try started()
         try run("1 30 FOR I I NEXT", on: machine)
@@ -116,7 +122,8 @@ final class AIControlTests: XCTestCase {
 
         let list = try XCTUnwrap(reply(to: #"{"jsonrpc":"2.0","id":"two","method":"tools/list"}"#)["result"] as? [String: Any])
         let names = try XCTUnwrap(list["tools"] as? [[String: Any]]).compactMap { $0["name"] as? String }
-        XCTAssertEqual(names, ["run", "read_stack", "read_screen", "press_keys", "reset"])
+        XCTAssertEqual(
+            names, ["run", "read_stack", "read_modes", "list_variables", "read_variable", "read_screen", "press_keys", "undo", "reset"])
     }
 
     func testReportsWhatItCannotDo() throws {
@@ -129,6 +136,59 @@ final class AIControlTests: XCTestCase {
         let result = try reply(to: #"{"id":1,"method":"tools/call","params":{"name":"read_stack"}}"#)["result"] as? [String: Any]
         XCTAssertEqual(result?["isError"] as? Bool, true)
         XCTAssertTrue("\(result?["content"] ?? "")".contains("Allow an AI"))
+    }
+
+    func testOffersWaysToStart() throws {
+        let list = try XCTUnwrap(reply(to: #"{"id":1,"method":"prompts/list"}"#)["result"] as? [String: Any])
+        let prompts = try XCTUnwrap(list["prompts"] as? [[String: Any]])
+        XCTAssertEqual(prompts.compactMap { $0["name"] as? String }, ["tour", "learn_rpn", "whats_stored", "plot", "write_program"])
+        XCTAssertTrue(prompts.allSatisfy { $0["text"] == nil })
+
+        func text(_ parameters: String) throws -> String {
+            let result = try XCTUnwrap(reply(to: #"{"id":1,"method":"prompts/get","params":\#(parameters)}"#)["result"] as? [String: Any])
+            let message = try XCTUnwrap((result["messages"] as? [[String: Any]])?.first)
+            XCTAssertEqual(message["role"] as? String, "user")
+            return try XCTUnwrap((message["content"] as? [String: Any])?["text"] as? String)
+        }
+        XCTAssertTrue(try text(#"{"name":"plot","arguments":{"function":"X^2"}}"#).hasPrefix("Plot X^2 on"))
+        XCTAssertTrue(try text(#"{"name":"plot"}"#).hasPrefix("Plot an interesting function"))
+        XCTAssertFalse(try text(#"{"name":"tour"}"#).contains("{"))
+        XCTAssertNotNil(try reply(to: #"{"id":1,"method":"prompts/get","params":{"name":"none"}}"#)["error"])
+    }
+
+    /// What Claude's desktop app is given has to start the helper by itself.
+    @MainActor func testMakesWhatClaudeInstalls() throws {
+        let folder = URL(filePath: NSTemporaryDirectory()).appending(path: "sn48-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let bundle = try ClaudeConnection.make(in: folder)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["SN-48GX.mcpb"])
+
+        func output(_ tool: String, _ arguments: [String], input: String = "") throws -> Data {
+            let process = Process(), pipe = Pipe(), stdin = Pipe()
+            process.executableURL = URL(filePath: tool)
+            process.arguments = arguments
+            process.standardOutput = pipe
+            process.standardInput = stdin
+            try process.run()
+            stdin.fileHandleForWriting.write(Data(input.utf8))
+            try stdin.fileHandleForWriting.close()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return data
+        }
+        _ = try output("/usr/bin/unzip", ["-q", bundle.path, "-d", folder.appending(path: "out").path])
+        let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: folder.appending(path: "out/manifest.json"))) as? [String: Any])
+        for key in ["manifest_version", "name", "version", "description", "author", "server"] { XCTAssertNotNil(manifest[key], key) }
+        XCTAssertEqual((manifest["tools"] as? [Any])?.count, MCPHelper.tools.count)
+        XCTAssertNotNil(NSImage(contentsOf: folder.appending(path: "out/icon.png")))
+
+        let configuration = try XCTUnwrap((manifest["server"] as? [String: Any])?["mcp_config"] as? [String: Any])
+        let arguments = try XCTUnwrap(configuration["args"] as? [String]).map {
+            $0.replacingOccurrences(of: "${__dirname}", with: folder.appending(path: "out").path)
+        }
+        let answer = try output(try XCTUnwrap(configuration["command"] as? String), arguments, input: #"{"id":7,"method":"ping"}"# + "\n")
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? Int, 7)
     }
 
     func testEveryKeyHasAName() {
@@ -220,6 +280,46 @@ final class AIControlWholeTests: XCTestCase {
         XCTAssertEqual(answer.text, "1: 9")
     }
 
+    func testLooksAtWhatIsStored() async throws {
+        var answer = try await call("list_variables")
+        XCTAssertTrue(answer.text.contains("Directory: { HOME }"), answer.text)
+        XCTAssertTrue(answer.text.contains("Nothing is stored here."), answer.text)
+        _ = try await call("run", ["text": "<< DUP * >> 'SQ2' STO 9.5_m 'LEN' STO 'WORK' CRDIR WORK \"deep\" 'NOTE' STO 5 6"])
+        XCTAssertEqual(control.keptMemories.count, 1)
+
+        // The calculator is in WORK, and stays there with its stack however it is looked at.
+        answer = try await call("list_variables")
+        XCTAssertTrue(answer.text.contains("Directory: { HOME WORK }\n"), answer.text)
+        XCTAssertTrue(answer.text.hasSuffix("1 stored here, in the order of the VAR menu:\nNOTE: string"), answer.text)
+        answer = try await call("list_variables", ["directory": "HOME"])
+        XCTAssertTrue(answer.text.hasSuffix("WORK: directory\nLEN: unit object\nSQ2: program"), answer.text)
+        XCTAssertTrue(answer.text.contains("Free memory: "), answer.text)
+        answer = try await call("read_variable", ["name": "SQ2"])
+        XCTAssertEqual(answer.text, "« DUP * »")
+        answer = try await call("read_variable", ["name": "NOTE", "directory": "{ HOME WORK }"])
+        XCTAssertEqual(answer.text, "\"deep\"")
+        answer = try await call("read_variable", ["name": "NOTE", "directory": "HOME"])
+        XCTAssertTrue(answer.failed)
+        answer = try await call("list_variables", ["directory": "HOME NONE"])
+        XCTAssertTrue(answer.failed)
+        answer = try await call("read_variable", ["name": "1 2 +"])
+        XCTAssertTrue(answer.failed)
+        answer = try await call("run", ["text": "PATH"])
+        XCTAssertEqual(answer.text, "1: { HOME WORK }\n2: 6\n3: 5")
+        // Only the one that changed things had the memory kept for it.
+        XCTAssertEqual(control.keptMemories.count, 1)
+    }
+
+    func testPressesSlowlyToTeach() async throws {
+        let start = Date()
+        var answer = try await call("press_keys", ["keys": ["4", "ENTER", "5", "*"], "slow": true])
+        XCTAssertGreaterThan(Date().timeIntervalSince(start), 3)
+        answer = try await call("read_stack")
+        XCTAssertEqual(answer.text, "1: 20")
+        answer = try await call("press_keys", ["keys": Array(repeating: "1", count: 41), "slow": true])
+        XCTAssertTrue(answer.failed)
+    }
+
     func testTurnsItselfOn() async throws {
         _ = try await call("run", ["text": "3"])
         _ = try await call("press_keys", ["keys": ["RSHIFT", "ON"]])
@@ -244,6 +344,101 @@ final class AIControlWholeTests: XCTestCase {
         XCTAssertEqual(answer.text, "1: 42")
         answer = try await call("run", ["text": "MINE"], session: "two")
         XCTAssertEqual(answer.text, "1: 77\n2: 42")
+    }
+
+    func testLeavesWhatTheUserIsDoing() async throws {
+        _ = try await call("run", ["text": "6"])
+        _ = try await call("press_keys", ["keys": ["1", "2"]])
+        var answer = try await call("run", ["text": "7"])
+        XCTAssertTrue(answer.failed, answer.text)
+        XCTAssertNotNil(answer.picture)
+        answer = try await call("read_modes")
+        XCTAssertTrue(answer.text.contains("in the middle of something"), answer.text)
+        answer = try await call("run", ["text": "7", "force": true])
+        XCTAssertEqual(answer.text, "1: 7\n2: 6")
+        // An error message alone is cleared, as before.
+        answer = try await call("run", ["text": "DROP2 DROP"])
+        XCTAssertTrue(answer.failed, answer.text)
+        answer = try await call("run", ["text": "8"])
+        XCTAssertEqual(answer.text, "1: 8")
+        // A form is something in the middle too.
+        _ = try await call("press_keys", ["keys": ["RSHIFT", "8"]])
+        answer = try await call("run", ["text": "9"])
+        XCTAssertTrue(answer.failed, answer.text)
+    }
+
+    func testTheUserCanTakeOver() async throws {
+        _ = try await call("run", ["text": "1"])
+        async let pressing = call("press_keys", ["keys": ["2", "ENTER", "3", "ENTER", "4", "ENTER", "5", "ENTER"], "slow": true])
+        try await Task.sleep(for: .seconds(1.5))
+        XCTAssertTrue(model.aiIsAtTheKeys)
+        model.keyDown(.d9)
+        try await Task.sleep(for: .seconds(0.2))
+        model.keyUp(.d9)
+        let answer = try await pressing
+        XCTAssertTrue(answer.failed, answer.text)
+        XCTAssertTrue(answer.text.contains("The user pressed a key"), answer.text)
+        XCTAssertFalse(model.aiIsAtTheKeys)
+        // The AI got no further than where the user came in, and the user's key is there.
+        let stack = try await call("press_keys", ["keys": ["ENTER"]])
+        XCTAssertFalse(stack.text.contains("1: 5"), stack.text)
+        XCTAssertTrue(stack.text.contains(": 9") || stack.text.contains(": 29"), stack.text)
+    }
+
+    func testKeysGiveBackTheStackAndErrors() async throws {
+        var answer = try await call("press_keys", ["keys": ["4", "ENTER", "5", "*"]])
+        XCTAssertTrue(answer.text.hasSuffix("1: 20"), answer.text)
+        answer = try await call("press_keys", ["keys": ["+"]])
+        XCTAssertTrue(answer.failed, answer.text)
+        XCTAssertTrue(answer.text.contains("Too Few Arguments"), answer.text)
+    }
+
+    func testReadsTheModes() async throws {
+        var answer = try await call("read_modes")
+        for line in ["Angles: degrees", "Binary integers: decimal, 64 bits", "Numbers: standard", "The display is at the stack."] {
+            XCTAssertTrue(answer.text.contains(line), answer.text)
+        }
+        _ = try await call("run", ["text": "RAD CYLIN HEX 16 STWS 3 FIX"])
+        answer = try await call("read_modes")
+        for line in ["Angles: radians", "Coordinates: cylindrical", "Binary integers: hexadecimal, 16 bits", "Numbers: fixed with 3 digits"] {
+            XCTAssertTrue(answer.text.contains(line), answer.text)
+        }
+    }
+
+    func testUndoesWhatTheAIDid() async throws {
+        _ = try await call("run", ["text": "1 2"])
+        _ = try await call("run", ["text": "+ 'SUM' STO 9"])
+        XCTAssertEqual(control.undoable.map(\.what), ["“1 2”", "“+ 'SUM' STO 9”"])
+        var answer = try await call("undo")
+        XCTAssertEqual(answer.text, "Put back as it was before your “+ 'SUM' STO 9”.\n1: 2\n2: 1")
+        answer = try await call("list_variables")
+        XCTAssertFalse(answer.text.contains("SUM"), answer.text)
+
+        // Not once the user has pressed a key, as that would lose what they did.
+        model.keyDown(.d5)
+        try await Task.sleep(for: .seconds(0.2))
+        model.keyUp(.d5)
+        try await Task.sleep(for: .seconds(0.3))
+        answer = try await call("undo")
+        XCTAssertTrue(answer.failed, answer.text)
+        // But the user can.
+        control.undo()
+        answer = try await call("read_stack")
+        XCTAssertEqual(answer.text, "The stack is empty.")
+        answer = try await call("undo")
+        XCTAssertTrue(answer.failed, answer.text)
+    }
+
+    /// Putting the machine back mustn't put its clock back.
+    func testUndoKeepsTheClockRight() async throws {
+        _ = try await call("run", ["text": "TICKS 'T0' STO"])
+        let start = Date()
+        _ = try await call("run", ["text": "1"])
+        try await Task.sleep(for: .seconds(2))
+        _ = try await call("undo")
+        let answer = try await call("run", ["text": "TICKS T0 - B→R 8192 /"])
+        let calculator = try XCTUnwrap(Double(answer.text.dropFirst(3)), answer.text)
+        XCTAssertEqual(calculator, Date().timeIntervalSince(start), accuracy: 1.5)
     }
 
     func testOffMeansOff() async throws {

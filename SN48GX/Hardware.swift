@@ -175,6 +175,9 @@ final class Hardware {
 
     func bigCardWasSaved() { bigCardIsUnsaved = false }
 
+    /// For a card put back from a copy, which may not be what was saved last.
+    func bigCardMayHaveChanged() { bigCardIsUnsaved = state.bigCard != nil }
+
     /// The card's bank is chosen by the address the ROM touches here, whatever it reads or
     /// writes. Bit 6 is clear to put the card away, and show the ROM that shares its place.
     private func switchBank(_ address: Int) {

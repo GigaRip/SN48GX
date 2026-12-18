@@ -45,6 +45,15 @@ final class CalculatorModel {
     @ObservationIgnored private var lastFrame = ContinuousClock.now
     @ObservationIgnored private var lastSave = Date()
     @ObservationIgnored private var timer: Timer?
+    /// True while an AI is pressing keys or typing, which the face shows.
+    private(set) var aiIsAtTheKeys = false
+    /// Set when the user presses a key while an AI is at the keys, which stops the AI.
+    @ObservationIgnored private(set) var userTookOver = false
+    /// Counts the keys the user has pressed, to tell whether they have used the calculator since an AI did.
+    @ObservationIgnored private(set) var userKeyPresses = 0
+    /// Changes when the machine is replaced, as by another ROM or a memory card. A snapshot
+    /// from before can't be put back.
+    @ObservationIgnored private var generation = 0
 
     /// A face showing a given screen with nothing behind it, as for a screenshot.
     init(screen: Bitmap = Bitmap()) {
@@ -101,6 +110,7 @@ final class CalculatorModel {
         guard let processor else { return }
         do {
             self.processor = try change(processor)
+            generation += 1
             keyEvents = []
             stopTyping()
             save()
@@ -118,6 +128,7 @@ final class CalculatorModel {
         processor = Saturn(hardware: hardware, state: memory?.processor ?? Saturn.State())
         romVersion = rom.version
         self.rom = rom
+        generation += 1
         keyEvents = []
         stopTyping()
         // The first frame makes up the time since it was saved, which keeps its clock right.
@@ -186,8 +197,16 @@ final class CalculatorModel {
 
     // MARK: - Keys
 
-    func keyDown(_ key: Key) {
+    func keyDown(_ key: Key, byAI: Bool = false) {
         guard heldKeys.insert(key).inserted else { return }
+        if !byAI {
+            userKeyPresses += 1
+            // The user's key goes through, and whatever the AI had still to type doesn't.
+            if aiIsAtTheKeys, !userTookOver {
+                userTookOver = true
+                stopTyping()
+            }
+        }
         KeySound.shared.play()
         if processor != nil { keyEvents.append((key, true)) }
     }
@@ -210,6 +229,44 @@ final class CalculatorModel {
     /// The calculator as it is now, to be worked without touching this one.
     func copyOfMachine() -> Saturn? {
         processor.map { Saturn(hardware: $0.hardware.copy(), state: $0.state) }
+    }
+
+    func aiBegins() {
+        aiIsAtTheKeys = true
+        userTookOver = false
+    }
+
+    func aiEnds() {
+        aiIsAtTheKeys = false
+        userTookOver = false
+    }
+
+    /// The whole machine at a moment, to be put back exactly.
+    struct Snapshot {
+        fileprivate let processor: Saturn
+        /// The time its clock was at.
+        fileprivate let taken: ContinuousClock.Instant
+        fileprivate let generation: Int
+    }
+
+    func snapshot() -> Snapshot? {
+        copyOfMachine().map { Snapshot(processor: $0, taken: lastFrame, generation: generation) }
+    }
+
+    /// Puts the machine back as it was, and says whether it could. It runs on from when the
+    /// snapshot was taken, as when the app opens, which brings its clock up to now.
+    func restore(_ snapshot: Snapshot) -> Bool {
+        guard processor != nil, snapshot.generation == generation else { return false }
+        let restored = Saturn(hardware: snapshot.processor.hardware.copy(), state: snapshot.processor.state)
+        // What is saved of the card may be newer than the snapshot.
+        restored.hardware.bigCardMayHaveChanged()
+        processor = restored
+        keyEvents = []
+        stopTyping()
+        heldKeys = []
+        lastFrame = snapshot.taken
+        save()
+        return true
     }
 
     /// Types a long text in some seconds, which at a person's speed would take minutes.
