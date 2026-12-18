@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="refresh" content="2;url=SN48GX.html" />
+  <title>Loading SN-48GX...</title>
+  <style>
+    :root {
+      --bg: #090c11;
+      --panel: #121722;
+      --border: #2e384b;
+      --text: #eef3fa;
+      --muted: #93a1b8;
+      --cyan: #22d3ee;
+      --purple: #a855f7;
+      --teal: #14b8a6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at top left, #171e2b 0%, var(--bg) 72%);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    #matrix {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    .snippet {
+      position: absolute;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+      opacity: 0;
+      text-shadow: 0 0 12px currentColor;
+      animation: popFade 1.2s ease-out forwards;
+      user-select: none;
+    }
+
+    @keyframes popFade {
+      0% { opacity: 0; transform: translateY(6px) scale(0.96); }
+      20% { opacity: 0.85; transform: translateY(0) scale(1); }
+      75% { opacity: 0.55; }
+      100% { opacity: 0; transform: translateY(-8px) scale(1.02); }
+    }
+
+    .center-wrap {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .card {
+      width: min(440px, 100%);
+      background: rgba(18, 23, 34, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(6px);
+      text-align: center;
+    }
+
+    .brand {
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+
+    .status {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    .status span {
+      color: var(--purple);
+      font-weight: 700;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 8px;
+      background: #090c11;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--purple), var(--cyan), var(--teal));
+      animation: fillBar 1.5s linear forwards;
+    }
+
+    @keyframes fillBar {
+      from { width: 0%; }
+      to { width: 100%; }
+    }
+
+    .hint {
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .hint a {
+      color: var(--cyan);
+      text-decoration: none;
+      font-weight: 700;
+    }
+
+    .hint a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div id="matrix" aria-hidden="true"></div>
+
+  <main class="center-wrap">
+    <section class="card" role="status" aria-live="polite">
+      <div class="brand">SN-48GX</div>
+      <div class="status">Initializing <span>ROM + Wasm</span> environment...</div>
+      <div class="bar-track">
+        <div class="bar-fill"></div>
+      </div>
+      <div class="hint">
+        Redirecting to <a href="SN48GX.html">SN48GX.html</a> in 1.5s
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const TARGET_URL = "SN48GX.html";
+    const REDIRECT_MS = 1500;
+
+    const COLORS = ["#22d3ee", "#a855f7", "#14b8a6", "#10b981", "#f59e0b"];
+    const RPL_SNIPPETS = [
+      "« 2 3 + 10 * »",
+      "« DUP * 1 + »",
+      "« → x y « x y * x + » »",
+      "'2*X+5' EVAL",
+      "0.1 0.2 +",
+      "« 0 1 10 FOR i i + NEXT »",
+      "« 'SIN(X)' 'X' ∂ »",
+      "« { 1 2 3 4 } ΣLIST »",
+      "« 1 100 FOR k k SQ + NEXT »",
+      "« 3.14159265359 2 * »",
+      "« 'X^2-4' 'X' ROOT »",
+      "« [ [ 1 2 ] [ 3 4 ] ] DET »",
+      "« 255 #10h + »",
+      "« 1000 RAND * FLOOR »",
+      "« SWAP - ABS »",
+      "« 1/x LN EXP »",
+      "« → n « n FACT » »",
+      "« { A B C } OBJ→ DROP »",
+      "« 45 SIN 2 ^ 45 COS 2 ^ + »",
+      "« 0x10000 0xFFFFF SUB »"
+    ];
+
+    const layer = document.getElementById("matrix");
+
+    function spawnSnippet() {
+      const el = document.createElement("div");
+      el.className = "snippet";
+      el.textContent = RPL_SNIPPETS[Math.floor(Math.random() * RPL_SNIPPETS.length)];
+      el.style.color = COLORS[Math.floor(Math.random() * COLORS.length)];
+      el.style.left = `${Math.random() * 88 + 2}%`;
+      el.style.top = `${Math.random() * 90 + 2}%`;
+      el.style.fontSize = `${0.68 + Math.random() * 0.42}rem`;
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 1250);
+    }
+
+    // Seed initial burst immediately so screen isn't empty on frame 1
+    for (let i = 0; i < 14; i++) {
+      spawnSnippet();
+    }
+    const spawnTimer = setInterval(spawnSnippet, 90);
+
+    setTimeout(() => {
+      clearInterval(spawnTimer);
+      window.location.replace(TARGET_URL);
+    }, REDIRECT_MS);
+  </script>
+</body>
+</html>
