@@ -1,0 +1,2105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SN-48GX Web + Cal Agent (ROM + Wasm Only)</title>
+  <style>
+    :root {
+      --bg: #090c11;
+      --panel: #121722;
+      --case: #1a202c;
+      --border: #2e384b;
+      --text: #eef3fa;
+      --muted: #93a1b8;
+      --cyan: #22d3ee;
+      --purple: #a855f7;
+      --teal: #14b8a6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #fb7185;
+      --stream-font-size: 13px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: radial-gradient(circle at top left, #171e2b 0%, var(--bg) 72%);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      display: grid;
+      grid-template-columns: 396px minmax(360px, 1fr);
+      gap: 16px;
+      padding: 16px;
+      overflow: hidden;
+    }
+    @media (max-width: 920px) {
+      body { grid-template-columns: 1fr; overflow: auto; height: auto; }
+    }
+
+    .left-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: calc(100vh - 32px);
+      min-height: 680px;
+    }
+    .case {
+      background: linear-gradient(170deg, #252d3c 0%, var(--case) 55%, #12161e 100%);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 12px;
+      box-shadow: 0 20px 50px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.08);
+      user-select: none;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      padding: 0 2px;
+    }
+    .brand { font-weight: 800; letter-spacing: .08em; font-size: .86rem; }
+    .mem-btn {
+      background: rgba(34,211,238,.12);
+      color: var(--cyan);
+      border: 1px solid rgba(34,211,238,.35);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: .68rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .lcd-wrap {
+      background: #0d1118;
+      border: 1px solid #3c475c;
+      border-radius: 11px;
+      padding: 7px;
+      margin-bottom: 10px;
+    }
+    canvas#lcd {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 5px;
+      image-rendering: pixelated;
+    }
+    .keypad-rows { display: flex; flex-direction: column; gap: 5px; }
+    .key-row { display: grid; gap: 5px; }
+    .key-row.cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .key-row.cols-enter { grid-template-columns: 1fr 1fr repeat(4, minmax(0, 1fr)); }
+    .key-row.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .key-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+    .key-cell.span-2 { grid-column: span 2; }
+    .legends {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      gap: 2px;
+      font-size: .48rem;
+      line-height: 1;
+      min-height: 8px;
+      font-weight: 700;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .leg-l { color: var(--purple); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .leg-a { color: var(--cyan); white-space: nowrap; }
+    .leg-r { color: var(--teal); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button.hp-key {
+      width: 100%;
+      height: 31px;
+      border-radius: 7px;
+      border: 1px solid #435068;
+      background: linear-gradient(180deg, #354054 0%, #202735 100%);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: .72rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 2px 0 #0b0e14;
+      touch-action: manipulation;
+    }
+    button.hp-key.menu { height: 26px; }
+    button.hp-key.active, button.hp-key:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #0b0e14;
+      background: var(--cyan);
+      color: #090d12;
+    }
+
+    .rpl-log-card {
+      flex: 1;
+      min-height: 110px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .rpl-log-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: .75rem;
+      font-weight: 700;
+    }
+    .rpl-log-row { display: flex; gap: 6px; }
+    .rpl-log-row input {
+      flex: 1;
+      background: #090c11;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 5px 8px;
+      font-family: ui-monospace, monospace;
+      font-size: .73rem;
+    }
+    .log {
+      flex: 1;
+      background: #000000;
+      border: 1px solid #222b3b;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: ui-monospace, monospace;
+      font-size: .69rem;
+      color: #cbd5e1;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    .right-col {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 32px);
+      min-height: 680px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .chat-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #222b3b;
+      margin-bottom: 8px;
+    }
+    .pinned-disclaimer {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(245, 158, 11, 0.11);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-left: 4px solid var(--amber);
+      color: #fde68a;
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: .72rem;
+      line-height: 1.35;
+      margin-bottom: 10px;
+    }
+    .chat-header-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .chat-header h1 { margin: 0; font-size: 1rem; }
+    .badge {
+      font-size: .69rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34,211,238,.12);
+      color: var(--cyan);
+      border: 1px solid rgba(34,211,238,.3);
+      white-space: nowrap;
+    }
+    .badge.cal {
+      background: rgba(168,85,247,.16);
+      color: #e9d5ff;
+      border-color: rgba(168,85,247,.45);
+    }
+    .badge.ok {
+      background: rgba(16,185,129,.16);
+      color: #6ee7b7;
+      border-color: rgba(16,185,129,.45);
+    }
+    .badge.warn {
+      background: rgba(245,158,11,.16);
+      color: #fde68a;
+      border-color: rgba(245,158,11,.45);
+    }
+    .badge.err {
+      background: rgba(251,113,133,.16);
+      color: #fecdd3;
+      border-color: rgba(251,113,133,.45);
+    }
+    .hamburger-btn {
+      background: #1d2534;
+      color: var(--text);
+      border: 1px solid #3c4860;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: .9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .hamburger-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+
+    .drawer {
+      display: none;
+      position: absolute;
+      top: 58px;
+      right: 14px;
+      width: min(490px, calc(100% - 28px));
+      max-height: calc(100% - 76px);
+      overflow-y: auto;
+      background: #0f141e;
+      border: 1px solid var(--cyan);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.85);
+      z-index: 30;
+    }
+    .drawer.open { display: block; }
+    .drawer h3 { margin: 0 0 8px; font-size: .84rem; color: var(--cyan); }
+    .drawer-sec { border-top: 1px solid #222b3b; padding-top: 10px; margin-top: 10px; }
+    .drawer-sec:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+
+    .row { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 8px; align-items: center; }
+    input[type="text"], input[type="url"], input[type="password"], textarea {
+      background: #090c11;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-family: ui-monospace, monospace;
+      font-size: .76rem;
+    }
+    .row input[type="text"], .row input[type="url"], .row input[type="password"] { flex: 1 1 160px; }
+    button.btn, a.btn {
+      background: #232c3d;
+      color: var(--text);
+      border: 1px solid #3c4860;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: .75rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button.btn:hover, a.btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    button.btn.primary, a.btn.primary { background: rgba(34,211,238,.16); border-color: var(--cyan); color: var(--cyan); }
+    button.btn.native { background: rgba(168,85,247,.16); border-color: var(--purple); color: #e9d5ff; }
+    button.btn.abort {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: #ef4444;
+      color: #fecaca;
+    }
+    button.btn.abort:hover {
+      background: rgba(239, 68, 68, 0.38);
+      color: #ffffff;
+    }
+
+    .tab-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+    .tab-group {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .tab-controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    button.tab-btn {
+      background: #171e2c;
+      color: var(--muted);
+      border: 1px solid #2e384b;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: .75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.tab-btn.active {
+      background: rgba(34,211,238,.15);
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    .font-btn {
+      background: #171e2c;
+      color: var(--text);
+      border: 1px solid #2e384b;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: .75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .font-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+    .font-size-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: .7rem;
+      color: var(--muted);
+      min-width: 34px;
+      text-align: center;
+    }
+
+    .drop {
+      border: 1px dashed #42506b;
+      border-radius: 9px;
+      padding: 9px;
+      text-align: center;
+      font-size: .74rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .drop.over { border-color: var(--cyan); color: var(--cyan); }
+
+    /* High-contrast black monospace terminal stream */
+    .chat-stream {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #000000;
+      border: 1px solid #222b3b;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: var(--stream-font-size);
+      line-height: 1.5;
+    }
+    .msg {
+      --accent: #a855f7;
+      background: transparent;
+      border: none;
+      padding: 2px 0 6px;
+      margin: 0;
+      border-bottom: 1px solid #141923;
+    }
+    .msg:last-child { border-bottom: none; }
+    .msg.user    { --accent: #60a5fa; }
+    .msg.agent   { --accent: #a855f7; }
+    .msg.ai-plan { --accent: #c084fc; }
+    .msg.ai-exec { --accent: #22d3ee; }
+    .msg.ai-pass { --accent: #10b981; }
+    .msg.ai-warn { --accent: #f59e0b; }
+    .msg.ai-err  { --accent: #fb7185; }
+    .msg.tool    { --accent: #14b8a6; }
+
+    .msg-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .msg-meta {
+      color: var(--accent);
+      font-size: 0.9em;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .msg-actions { display: flex; gap: 6px; }
+    .msg-actions button.btn { padding: 2px 8px; font-size: .72em; }
+
+    .msg-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .msg-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      color: #ffffff;
+    }
+    .msg-caret {
+      color: var(--accent);
+      font-weight: 800;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .msg-line-text {
+      color: #ffffff;
+      white-space: pre-wrap;
+      word-break: break-word;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .composer {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .composer textarea {
+      width: 100%;
+      min-height: 76px;
+      resize: vertical;
+      margin: 0;
+      background: #000000;
+      color: #ffffff;
+    }
+    .composer .submit-btn {
+      min-width: 112px;
+      height: 100%;
+      min-height: 76px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 13, 0.82);
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: min(560px, 100%);
+      background: #101622;
+      border: 1px solid var(--amber);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 28px 80px rgba(0,0,0,.9);
+    }
+    .modal.upload-modal { border-color: var(--cyan); }
+    .modal h2 { margin: 0 0 8px; font-size: 1rem; color: var(--amber); }
+    .modal.upload-modal h2 { color: var(--cyan); }
+    .modal p { margin: 0 0 10px; font-size: .82rem; line-height: 1.5; color: var(--text); }
+    .modal a { color: var(--cyan); }
+    .save-link-box {
+      background: #090c11;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 10px 0 14px;
+      font-size: .78rem;
+      line-height: 1.5;
+    }
+    .save-link-box code {
+      display: block;
+      margin-top: 6px;
+      color: var(--cyan);
+      word-break: break-all;
+    }
+    .modal-check {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      font-size: .78rem;
+      line-height: 1.45;
+      color: #dbeafe;
+      margin: 12px 0 14px;
+      cursor: pointer;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="left-col">
+    <div class="case" id="case" tabindex="0">
+      <div class="top-bar">
+        <span class="brand">SN-48GX</span>
+        <button class="mem-btn" id="memToggle">128K RAM</button>
+      </div>
+      <div class="lcd-wrap">
+        <canvas id="lcd" width="340" height="184"></canvas>
+      </div>
+      <div class="keypad-rows" id="keypad"></div>
+    </div>
+
+    <div class="rpl-log-card">
+      <div class="rpl-log-head">
+        <span>Native ROM+Wasm Console</span>
+        <span class="badge warn" id="cycleBadge">CYCLES: 0</span>
+      </div>
+      <div class="rpl-log-row">
+        <input id="rplText" type="text" placeholder="Type native RPL onto ROM/Wasm e.g. \<< 2 3 + \>>" />
+        <button class="btn" id="typeBtn">Send Native</button>
+        <button class="btn" id="stepBtn">Step 10k</button>
+      </div>
+      <div class="log" id="log">Strict ROM + Wasm mode active. No JS math fallback exists. Load ./saturn_core.wasm and your 512K ROM to execute keys and native code.</div>
+    </div>
+  </div>
+
+  <main class="right-col">
+    <div class="chat-header">
+      <div class="chat-header-left">
+        <h1>Cal // SN-48GX Agent</h1>
+        <span class="badge cal">PERSONA: CAL</span>
+        <span class="badge" id="agentBadge">IDLE</span>
+        <span class="badge err" id="engineBadge">WASM REQUIRED</span>
+        <span class="badge warn" id="romBadge">ROM REQUIRED</span>
+      </div>
+      <div class="row" style="margin-bottom:0;">
+        <button class="btn primary" id="autoLoadBtn">Load ROM + Wasm</button>
+        <button class="hamburger-btn" id="menuBtn" aria-expanded="false" aria-label="Toggle Engine & Bridge Menu">☰</button>
+      </div>
+    </div>
+
+    <div class="pinned-disclaimer" role="note" aria-label="Non-affiliation notice">
+      <strong>Notice:</strong> SN-48GX is an independent research/simulation project and is <strong>not affiliated with, sponsored by, or endorsed by HP</strong>.
+    </div>
+
+    <div class="tab-bar" role="tablist" aria-label="Console Tabs">
+      <div class="tab-group">
+        <button type="button" class="tab-btn active" data-tab="agent" role="tab" aria-selected="true">Agent</button>
+        <button type="button" class="tab-btn" data-tab="native" role="tab" aria-selected="false">Native</button>
+        <button type="button" class="tab-btn" data-tab="js" role="tab" aria-selected="false">JS</button>
+      </div>
+      <div class="tab-controls">
+        <button type="button" class="font-btn" id="clearActiveTabBtn" title="Clear active tab (Agent, Native, or JS)">Clear Tab</button>
+        <button type="button" class="font-btn" id="fontDecBtn" title="Decrease font size" aria-label="Decrease font size">A−</button>
+        <span class="font-size-label" id="fontSizeLabel">13px</span>
+        <button type="button" class="font-btn" id="fontIncBtn" title="Increase font size" aria-label="Increase font size">A+</button>
+      </div>
+    </div>
+
+    <aside class="drawer" id="drawer">
+      <div class="drawer-sec">
+        <h3>Local User-Downloaded ROM (hpcalc.org #4368)</h3>
+        <div class="row">
+          <button class="btn primary" id="downloadRomBtn">Download &amp; Select ROM</button>
+          <a class="btn" href="https://www.hpcalc.org/details/4368" target="_blank" rel="noopener noreferrer">hpcalc.org Details</a>
+        </div>
+        <div class="row">
+          <button class="btn" id="drawerAutoLoadBtn">Load ROM + Wasm</button>
+          <button class="btn primary" id="runSimSuiteBtn">Verify ROM + Wasm</button>
+          <button class="btn native" id="runNativeSuiteBtn">Run Native Test Suite</button>
+          <button class="btn" id="copyAgentContractBtn">Copy Cal Interface Spec</button>
+          <button class="btn" id="port2Btn">Toggle Port 2 (4MB)</button>
+          <button class="btn" id="undoBtn">Undo AI Snapshot</button>
+        </div>
+        <div class="drop" id="romDrop">
+          Drop downloaded <code>gxrom-r.zip</code> or extracted 512K <code>.rom</code>/<code>.bin</code> here, or click to pick.
+          <input type="file" id="romInput" accept=".zip,.rom,.bin,application/zip,application/octet-stream" hidden />
+        </div>
+      </div>
+
+      <div class="drawer-sec">
+        <h3>Display Diagnostics</h3>
+        <div class="row">
+          <label style="font-size:.74rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+            <input type="checkbox" id="diagForceLcd" /> Diagnostic: force display bit (reg[0x20] |= 8) via Wasm set_disp_ctrl when disp-reg export is 0
+          </label>
+        </div>
+        <div class="row">
+          <label style="font-size:.74rem;color:var(--muted);display:flex;align-items:center;gap:6px;">
+            <input type="checkbox" id="vpFallback" checked /> Viewport-only JS fallback (LCD preview only — no Wasm/ROM fallback)
+          </label>
+        </div>
+      </div>
+
+      <div class="drawer-sec">
+        <h3>HTTP Fetch Bridge (Poll Mode) <span class="badge" id="bridgeState">OFF</span></h3>
+        <div class="row">
+          <label style="font-size:.75rem;color:var(--muted);display:flex;align-items:center;gap:5px;">
+            <input type="checkbox" id="bridgeToggle" /> Poll
+          </label>
+          <input id="bridgeUrl" type="url" value="http://127.0.0.1:8787/sn48gx/poll" />
+          <button class="btn" id="bridgeOnce">Once</button>
+        </div>
+        <div class="log" id="bridgeLog" style="max-height:95px;">Off by default.</div>
+      </div>
+
+      <div class="drawer-sec">
+        <h3>Agent Endpoint &amp; Capabilities</h3>
+        <div class="row">
+          <input id="agentUrl" type="url" value="http://127.0.0.1:8787/api/agent" />
+          <input id="agentAuth" type="password" placeholder="Bearer token" />
+        </div>
+        <div class="row">
+          <label style="font-size:.74rem;color:var(--muted);display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" id="allowJsExec" checked /> Allow remote agent calls
+          </label>
+          <label style="font-size:.74rem;color:var(--muted);display:flex;align-items:center;gap:4px;">
+            <input type="checkbox" id="includeScreen" checked /> Attach LCD PNG
+          </label>
+          <button class="btn" id="clearChatBtn">Clear Active Tab</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="chat-stream" id="chatStream"></div>
+
+    <div class="composer">
+      <textarea id="chatInput" placeholder="Agent tab: chat with Cal or request Native/JS. Native tab: always executes UserRPL/SysRPL. JS tab: always executes JS. Ctrl/Cmd+Enter submits."></textarea>
+      <button type="button" class="btn primary submit-btn" id="submitBtn">Submit</button>
+    </div>
+  </main>
+
+  <!-- Mandatory ROM License & Terms Modal -->
+  <div class="modal-backdrop" id="licenseModal" role="dialog" aria-modal="true" aria-labelledby="licenseTitle">
+    <div class="modal">
+      <h2 id="licenseTitle">ROM License &amp; Terms Acknowledgment</h2>
+      <p>
+        Before downloading or loading a ROM image, you agree to the
+        <a href="https://www.hpcalc.org/details/4368" target="_blank" rel="noopener noreferrer">hpcalc.org</a>
+        rights and terms of use, and you acknowledge that you are responsible for reading and complying with all
+        applicable licenses, copyrights, and notices for this ROM in accordance with the original rights holders.
+      </p>
+      <p style="color:var(--muted);font-size:.76rem;">
+        Agreeing opens the upload popup (without opening a new tab) with instructions to right-click and save
+        <code>gxrom-r.zip</code>, then choose the saved file to upload.
+      </p>
+      <label class="modal-check">
+        <input type="checkbox" id="licenseCheckbox" />
+        <span>
+          I agree to hpcalc.org rights and terms of use and fully acknowledge that I should read all licenses for
+          this ROM in accordance with applicable terms.
+        </span>
+      </label>
+      <div class="modal-actions">
+        <button class="btn" id="licenseCancelBtn">Cancel</button>
+        <button class="btn primary" id="licenseAcceptBtn" disabled>Agree &amp; Open Upload Popup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: Save Link Instructions + Upload Popup -->
+  <div class="modal-backdrop" id="uploadModal" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+    <div class="modal upload-modal">
+      <h2 id="uploadTitle">Save ROM Archive, Then Upload</h2>
+      <p>
+        Automatic download did not start for this archive. <strong>Right-click</strong> the link below and select
+        <strong>Save link as...</strong> (or <strong>Download Linked File</strong>) to save <code>gxrom-r.zip</code>
+        locally, then click <strong>Choose File to Upload</strong>.
+      </p>
+      <div class="save-link-box">
+        <a id="directRomLink" href="https://www.hpcalc.org/hp48/pc/emulators/gxrom-r.zip" download="gxrom-r.zip">
+          Right-click &amp; Save Link As: gxrom-r.zip
+        </a>
+        <code>https://www.hpcalc.org/hp48/pc/emulators/gxrom-r.zip</code>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="copyRomUrlBtn">Copy URL</button>
+        <button class="btn" id="closeUploadModalBtn">Close</button>
+        <button class="btn primary" id="chooseRomFileBtn">Choose File to Upload</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const HPCALC_ROM_ZIP_URL = "https://www.hpcalc.org/hp48/pc/emulators/gxrom-r.zip";
+    const TABS = ["agent", "native", "js"];
+
+    const CAL_PERSONA = {
+      name: "Cal",
+      style: "Direct, no-nonsense, first-principles systems engineer. Strict ROM + Wasm execution only; never fakes math in JS.",
+      systemPrompt: [
+        "You are Cal, controlling SN-48GX in strict ROM + Wasm mode.",
+        "There is NO JS fallback stack or math simulator.",
+        "To run calculations or native UserRPL/SysRPL programs, call SN48GX.runNative(source) which feeds keystrokes directly into the loaded ROM+Wasm core and steps Saturn cycles."
+      ].join(" ")
+    };
+
+    const KEY_ROWS = [
+      [
+        { id: "a", label: "", alpha: "A", code: 0x14 }, { id: "b", label: "", alpha: "B", code: 0x84 },
+        { id: "c", label: "", alpha: "C", code: 0x83 }, { id: "d", label: "", alpha: "D", code: 0x82 },
+        { id: "e", label: "", alpha: "E", code: 0x81 }, { id: "f", label: "", alpha: "F", code: 0x80 }
+      ],
+      [
+        { id: "mth", label: "MTH", left: "RAD", right: "POL", alpha: "G", code: 0x24, menu: true },
+        { id: "prg", label: "PRG", right: "CHR", alpha: "H", code: 0x74, menu: true },
+        { id: "cst", label: "CST", right: "MOD", alpha: "I", code: 0x73, menu: true },
+        { id: "variables", label: "VAR", right: "MEM", alpha: "J", code: 0x72, menu: true },
+        { id: "up", label: "▲", right: "STK", alpha: "K", code: 0x71, menu: true },
+        { id: "nxt", label: "NXT", left: "PRV", right: "MNU", alpha: "L", code: 0x70, menu: true }
+      ],
+      [
+        { id: "quote", label: "'", left: "UP", right: "HOM", alpha: "M", code: 0x04 },
+        { id: "sto", label: "STO", left: "DEF", right: "RCL", alpha: "N", code: 0x64 },
+        { id: "eval", label: "EVAL", left: "→NM", right: "UND", alpha: "O", code: 0x63 },
+        { id: "left", label: "◀", left: "PIC", alpha: "P", code: 0x62 },
+        { id: "down", label: "▼", left: "VIW", alpha: "Q", code: 0x61 },
+        { id: "right", label: "▶", left: "SWP", alpha: "R", code: 0x60 }
+      ],
+      [
+        { id: "sin", label: "SIN", left: "ASN", right: "∂", alpha: "S", code: 0x34 },
+        { id: "cos", label: "COS", left: "ACS", right: "∫", alpha: "T", code: 0x54 },
+        { id: "tan", label: "TAN", left: "ATN", right: "Σ", alpha: "U", code: 0x53 },
+        { id: "squareRoot", label: "√x", left: "x²", right: "ˣ√y", alpha: "V", code: 0x52 },
+        { id: "power", label: "yˣ", left: "10ˣ", right: "LOG", alpha: "W", code: 0x51 },
+        { id: "reciprocal", label: "1/x", left: "eˣ", right: "LN", alpha: "X", code: 0x50 }
+      ],
+      [
+        { id: "enter", label: "ENTER", left: "EQN", right: "MAT", code: 0x44, span2: true },
+        { id: "changeSign", label: "+/−", left: "EDT", right: "CMD", alpha: "Y", code: 0x43 },
+        { id: "eex", label: "EEX", left: "PRG", right: "ARG", alpha: "Z", code: 0x42 },
+        { id: "del", label: "DEL", left: "CLR", code: 0x41 },
+        { id: "back", label: "←", left: "DRP", code: 0x40 }
+      ],
+      [
+        { id: "alpha", label: "α", left: "USR", right: "ENT", code: 0x35 },
+        { id: "d7", label: "7", right: "SLV", code: 0x33 }, { id: "d8", label: "8", right: "PLT", code: 0x32 },
+        { id: "d9", label: "9", right: "SYM", code: 0x31 }, { id: "divide", label: "÷", left: "( )", right: "#", code: 0x30 }
+      ],
+      [
+        { id: "shiftLeft", label: "↰", code: 0x25 },
+        { id: "d4", label: "4", right: "TIM", code: 0x23 }, { id: "d5", label: "5", right: "STA", code: 0x22 },
+        { id: "d6", label: "6", right: "UNT", code: 0x21 }, { id: "multiply", label: "×", left: "[ ]", right: "_", code: 0x20 }
+      ],
+      [
+        { id: "shiftRight", label: "↱", code: 0x15 },
+        { id: "d1", label: "1", right: "I/O", code: 0x13 }, { id: "d2", label: "2", right: "LIB", code: 0x12 },
+        { id: "d3", label: "3", right: "EQL", code: 0x11 }, { id: "subtract", label: "−", left: "« »", right: "\" \"", code: 0x10 }
+      ],
+      [
+        { id: "on", label: "ON", left: "CNT", right: "OFF", code: null },
+        { id: "d0", label: "0", left: "=", right: "⟶", code: 0x03 },
+        { id: "dot", label: "•", left: ",", right: "↵", code: 0x02 },
+        { id: "space", label: "SPC", left: "π", right: "∠", code: 0x01 },
+        { id: "add", label: "+", left: "{ }", right: ": :", code: 0x00 }
+      ]
+    ];
+    const KEY_BY_ID = Object.fromEntries(KEY_ROWS.flat().map(k => [k.id, k]));
+
+    const ALPHA_KEY_MAP = {
+      A: "a", B: "b", C: "c", D: "d", E: "e", F: "f",
+      G: "mth", H: "prg", I: "cst", J: "variables", K: "up", L: "nxt",
+      M: "quote", N: "sto", O: "eval", P: "left", Q: "down", R: "right",
+      S: "sin", T: "cos", U: "tan", V: "squareRoot", W: "power", X: "reciprocal",
+      Y: "changeSign", Z: "eex"
+    };
+
+    function encodeNativeToKeyEvents(source) {
+      const events = [];
+      let inAlpha = false;
+      const setAlpha = (want) => {
+        if (inAlpha !== want) {
+          events.push("alpha");
+          inAlpha = want;
+        }
+      };
+
+      const normalized = source
+        .replace(/\\<</g, "«")
+        .replace(/\\>>/g, "»")
+        .replace(/\\->/g, "→");
+
+      for (let i = 0; i < normalized.length; i++) {
+        const ch = normalized[i];
+        if (ch >= "0" && ch <= "9") { setAlpha(false); events.push(`d${ch}`); }
+        else if (ch === ".") { setAlpha(false); events.push("dot"); }
+        else if (ch === " " || ch === "\t") { events.push("space"); }
+        else if (ch === "\n") { setAlpha(false); events.push("enter"); }
+        else if (ch === "+") { setAlpha(false); events.push("add"); }
+        else if (ch === "-") { setAlpha(false); events.push("subtract"); }
+        else if (ch === "*") { setAlpha(false); events.push("multiply"); }
+        else if (ch === "/") { setAlpha(false); events.push("divide"); }
+        else if (ch === "'") { setAlpha(false); events.push("quote"); }
+        else if (ch === "«") { setAlpha(false); events.push("shiftLeft", "subtract"); }
+        else if (ch === "»") { setAlpha(false); events.push("shiftRight", "subtract"); }
+        else if (ch === "{") { setAlpha(false); events.push("shiftLeft", "add"); }
+        else if (ch === "}") { setAlpha(false); events.push("shiftRight", "add"); }
+        else if (ch === "(") { setAlpha(false); events.push("shiftLeft", "divide"); }
+        else if (ch === ")") { setAlpha(false); events.push("shiftRight", "divide"); }
+        else if (ch === "[") { setAlpha(false); events.push("shiftLeft", "multiply"); }
+        else if (ch === "]") { setAlpha(false); events.push("shiftRight", "multiply"); }
+        else if (ch === ",") { setAlpha(false); events.push("shiftLeft", "dot"); }
+        else if (ch === "=") { setAlpha(false); events.push("shiftLeft", "d0"); }
+        else if (ch === '"') { setAlpha(false); events.push("shiftRight", "subtract"); }
+        else if (ch === "→") { setAlpha(false); events.push("shiftRight", "d0"); }
+        else if (ALPHA_KEY_MAP[ch.toUpperCase()]) {
+          setAlpha(true);
+          events.push(ALPHA_KEY_MAP[ch.toUpperCase()]);
+        }
+      }
+      setAlpha(false);
+      events.push("enter");
+      return events;
+    }
+
+    // IndexedDB per-tab history store
+    const IDB_NAME = "sn48gx_cal_db";
+    const IDB_STORE = "tab_history";
+    let idbDb = null;
+
+    function openHistoryDb() {
+      return new Promise((resolve) => {
+        if (idbDb) return resolve(idbDb);
+        if (typeof indexedDB === "undefined") return resolve(null);
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE, { keyPath: "tab" });
+          }
+        };
+        req.onsuccess = () => {
+          idbDb = req.result;
+          resolve(idbDb);
+        };
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    async function loadTabHistoryFromDb(tab) {
+      const db = await openHistoryDb();
+      if (!db) return [];
+      return new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(tab);
+        req.onsuccess = () => resolve(Array.isArray(req.result?.messages) ? req.result.messages : []);
+        req.onerror = () => resolve([]);
+      });
+    }
+
+    async function saveTabHistoryToDb(tab, messages) {
+      const db = await openHistoryDb();
+      if (!db) return;
+      return new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put({ tab, messages, updatedAt: Date.now() });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+
+    const tabHistories = {
+      agent: [],
+      native: [],
+      js: []
+    };
+    let activeTab = "agent";
+
+    // Font size controls
+    let streamFontSize = 13;
+    const MIN_FONT = 10;
+    const MAX_FONT = 24;
+    function applyStreamFontSize(size) {
+      streamFontSize = Math.max(MIN_FONT, Math.min(MAX_FONT, size));
+      document.documentElement.style.setProperty("--stream-font-size", `${streamFontSize}px`);
+      const label = document.getElementById("fontSizeLabel");
+      if (label) label.textContent = `${streamFontSize}px`;
+    }
+
+    function createAbortError() {
+      const err = new Error("Aborted.");
+      err.name = "AbortError";
+      return err;
+    }
+
+    function throwIfAborted(signal) {
+      if (signal?.aborted) throw createAbortError();
+    }
+
+    function sleep(ms, signal) {
+      return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(createAbortError());
+        const t = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, ms);
+        function onAbort() {
+          clearTimeout(t);
+          reject(createAbortError());
+        }
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+    }
+
+    let licenseAcceptedThisSession = false;
+    let pendingRomAction = null;
+
+    function openUploadPopup() {
+      document.getElementById("uploadModal").classList.add("open");
+      log("Upload popup opened. Right-click gxrom-r.zip to Save link as..., then click Choose File to Upload.");
+    }
+    function downloadAndPromptForRom() { openUploadPopup(); }
+
+    function requestLicenseAndRun(action) {
+      if (licenseAcceptedThisSession) return action();
+      pendingRomAction = action;
+      const chk = document.getElementById("licenseCheckbox");
+      const btn = document.getElementById("licenseAcceptBtn");
+      chk.checked = false;
+      btn.disabled = true;
+      document.getElementById("licenseModal").classList.add("open");
+    }
+
+    document.getElementById("licenseCheckbox").addEventListener("change", (e) => {
+      document.getElementById("licenseAcceptBtn").disabled = !e.target.checked;
+    });
+    document.getElementById("licenseCancelBtn").addEventListener("click", () => {
+      pendingRomAction = null;
+      document.getElementById("licenseModal").classList.remove("open");
+      log("ROM load cancelled (license terms not accepted).");
+    });
+    document.getElementById("licenseAcceptBtn").addEventListener("click", () => {
+      licenseAcceptedThisSession = true;
+      document.getElementById("licenseModal").classList.remove("open");
+      log("User acknowledged hpcalc.org terms and ROM licensing notices.");
+      const act = pendingRomAction;
+      pendingRomAction = null;
+      if (act) act();
+    });
+
+    document.getElementById("copyRomUrlBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("copyRomUrlBtn");
+      try {
+        await navigator.clipboard.writeText(HPCALC_ROM_ZIP_URL);
+        btn.textContent = "Copied";
+        log("Copied gxrom-r.zip URL to clipboard.");
+      } catch (_) {
+        btn.textContent = "Copy Failed";
+        log(`Copy URL manually: ${HPCALC_ROM_ZIP_URL}`);
+      }
+      setTimeout(() => { btn.textContent = "Copy URL"; }, 1400);
+    });
+    document.getElementById("closeUploadModalBtn").addEventListener("click", () => {
+      document.getElementById("uploadModal").classList.remove("open");
+    });
+    document.getElementById("chooseRomFileBtn").addEventListener("click", () => {
+      document.getElementById("uploadModal").classList.remove("open");
+      const input = document.getElementById("romInput");
+      input.value = "";
+      input.click();
+    });
+
+    async function inflateRaw(bytes) {
+      if (typeof DecompressionStream === "function") {
+        const ds = new DecompressionStream("deflate-raw");
+        const writer = ds.writable.getWriter();
+        writer.write(bytes);
+        writer.close();
+        const buf = await new Response(ds.readable).arrayBuffer();
+        return new Uint8Array(buf);
+      }
+      throw new Error("DecompressionStream('deflate-raw') is not supported in this browser.");
+    }
+
+    async function extractRomFromZip(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const view = new DataView(arrayBuffer);
+      let offset = 0;
+
+      while (offset + 30 <= bytes.length) {
+        const sig = view.getUint32(offset, true);
+        if (sig !== 0x04034b50) break;
+        const method = view.getUint16(offset + 8, true);
+        const compSize = view.getUint32(offset + 18, true);
+        const uncompSize = view.getUint32(offset + 22, true);
+        const nameLen = view.getUint16(offset + 26, true);
+        const extraLen = view.getUint16(offset + 28, true);
+
+        const name = new TextDecoder().decode(bytes.slice(offset + 30, offset + 30 + nameLen));
+        const dataStart = offset + 30 + nameLen + extraLen;
+        const dataEnd = dataStart + compSize;
+        if (dataEnd > bytes.length) break;
+
+        const slice = bytes.slice(dataStart, dataEnd);
+        let entryBytes = null;
+        if (method === 0) entryBytes = slice;
+        else if (method === 8) entryBytes = await inflateRaw(slice);
+
+        if (entryBytes && entryBytes.length === 0x80000) {
+          return { name, buffer: entryBytes.buffer };
+        }
+        offset = dataEnd;
+        if (uncompSize === 0 && compSize === 0) break;
+      }
+      throw new Error("No 512K (0x80000) ROM image found inside ZIP.");
+    }
+
+    function parseHP48GXRom(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      if (bytes.length !== 0x80000) throw new Error("ROM must be 512K.");
+      const highFirst = (bytes[0] === 0x23 && bytes[1] === 0x69);
+      if (!highFirst && !(bytes[0] === 0x32 && bytes[1] === 0x96)) throw new Error("Invalid ROM header.");
+      const nibbles = new Uint8Array(bytes.length * 2);
+      for (let i = 0; i < bytes.length; i++) {
+        const b = bytes[i];
+        nibbles[i * 2] = highFirst ? (b >> 4) : (b & 0xF);
+        nibbles[i * 2 + 1] = highFirst ? (b & 0xF) : (b >> 4);
+      }
+      nibbles.fill(0, 0x100, 0x140);
+      const start = 0x7FFAF + "Version HP48-".length * 2;
+      const version = String.fromCharCode(nibbles[start] | (nibbles[start + 1] << 4));
+      return { nibbles, version };
+    }
+
+    class Hardware {
+      static RAM_SIZE = 0x40000;
+      static BIG_CARD_SIZE = 32 * 0x40000;
+      constructor() {
+        this.rom = new Uint8Array(0);
+        this.ram = new Uint8Array(Hardware.RAM_SIZE);
+        this.card = null;
+        this.bigCard = null;
+        this.registers = new Uint8Array(64);
+        this.keyRows = new Int32Array(9);
+        this.onIsDown = false;
+      }
+      setCard(inSlot) { this.card = inSlot ? new Uint8Array(Hardware.RAM_SIZE) : null; }
+      setBigCard(buf) { this.bigCard = buf; }
+      setKey(id, down) {
+        const k = KEY_BY_ID[id];
+        if (!k) return;
+        if (k.code === null) { this.onIsDown = down; return; }
+        const r = k.code >> 4, l = k.code & 0xF;
+        if (down) this.keyRows[r] |= (1 << l);
+        else this.keyRows[r] &= ~(1 << l);
+      }
+      hasLiveDisplay() { return this.rom.length > 0 && (this.registers[0x20] & 8) !== 0; }
+      readScreenPixels() {
+        const px = new Uint8Array(131 * 64);
+        const reg = (start, n) => {
+          let v = 0;
+          for (let i = 0; i < n; i++) v |= (this.registers[start + i] & 0xF) << (i * 4);
+          return v;
+        };
+        const offset = this.registers[0x20] & 7;
+        const menuLine = (reg(0x28, 2) & 0x3F) + 1;
+        const extra = (reg(0x25, 3) ^ 0x800) - 0x800;
+        const stride = 34 + (extra & ~1) + (offset & 4 ? 2 : 0);
+        const main = reg(0x20, 5) & ~1;
+        const menu = reg(0x30, 5) & ~1;
+        for (let y = 0; y < 64; y++) {
+          const inMain = y < menuLine || menuLine === 1;
+          const start = inMain ? main + y * stride : menu + (y - menuLine) * 34;
+          const shift = inMain ? offset : 0;
+          for (let x = 0; x < 131; x++) {
+            const bit = x + shift;
+            const addr = (start + (bit >> 2)) & 0xFFFFF;
+            const nib = (addr < this.rom.length) ? this.rom[addr] : 0;
+            if ((nib >> (bit & 3)) & 1) px[y * 131 + x] = 1;
+          }
+        }
+        return px;
+      }
+    }
+
+    const hw = new Hardware();
+    let wasmExports = null;
+    let romMappedInWasm = false;
+    let romVersion = null;
+    let ramExpanded = false;
+    let cycles = 0;
+    const snapshots = [];
+    const customFunctions = new Map();
+    let activeAbortCtrl = null;
+    let isTaskRunning = false;
+    let suiteRunning = false;
+
+    function updateSubmitButton() {
+      const btn = document.getElementById("submitBtn");
+      if (isTaskRunning) {
+        btn.textContent = "Abort";
+        btn.className = "btn abort submit-btn";
+      } else {
+        btn.textContent = "Submit";
+        btn.className = "btn primary submit-btn";
+      }
+    }
+
+    function setTaskRunning(running, ctrl = null) {
+      isTaskRunning = running;
+      activeAbortCtrl = running ? ctrl : null;
+      updateSubmitButton();
+    }
+
+    function getWasmMemoryBuffer() {
+      return wasmExports?.mem?.buffer || wasmExports?.memory?.buffer || null;
+    }
+
+    function isCoreReady() {
+      return Boolean(wasmExports && typeof wasmExports.step_fetch_nibble === "function" && hw.rom.length === 0x100000);
+    }
+
+    function assertCoreReady(actionLabel) {
+      if (!wasmExports) throw new Error(`${actionLabel} blocked: ./saturn_core.wasm is not loaded (no JS fallback).`);
+      if (hw.rom.length !== 0x100000) throw new Error(`${actionLabel} blocked: 512K ROM is not loaded (no JS fallback).`);
+    }
+
+    function mapRomIntoWasm() {
+      if (!wasmExports || hw.rom.length !== 0x100000) return false;
+      if (typeof wasmExports.init_mmu === "function") {
+        wasmExports.init_mmu();
+      }
+      const buf = getWasmMemoryBuffer();
+      if (buf && typeof wasmExports.map_page === "function") {
+        const romBase = 0x10000;
+        const requiredBytes = romBase + hw.rom.length;
+        if (buf.byteLength >= requiredBytes) {
+          const memBytes = new Uint8Array(buf);
+          memBytes.set(hw.rom, romBase);
+          const pages = hw.rom.length >> 12;
+          for (let p = 0; p < pages; p++) {
+            wasmExports.map_page(p, romBase + p * 4096);
+          }
+          romMappedInWasm = true;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function syncDisplayFromWasm() {
+      if (!wasmExports) return;
+      if (typeof wasmExports.get_disp_regs === "function") {
+        for (let i = 0; i < 16; i++) {
+          hw.registers[0x20 + i] = wasmExports.get_disp_regs(i) & 0xF;
+        }
+      }
+      if (
+        (hw.registers[0x20] & 0x8) === 0 &&
+        document.getElementById("diagForceLcd")?.checked &&
+        hw.rom.length === 0x100000 &&
+        cycles > 0
+      ) {
+        if (typeof wasmExports.set_disp_ctrl === "function") {
+          const base = romMappedInWasm ? 0x10000 : 0;
+          wasmExports.set_disp_ctrl(0x8, base, base, 0, 0);
+          if (typeof wasmExports.get_disp_regs === "function") {
+            for (let i = 0; i < 16; i++) {
+              hw.registers[0x20 + i] = wasmExports.get_disp_regs(i) & 0xF;
+            }
+          } else {
+            hw.registers[0x20] |= 0x8;
+          }
+        } else {
+          hw.registers[0x20] |= 0x8;
+        }
+      }
+    }
+
+    function log(msg) {
+      const el = document.getElementById("log");
+      el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent;
+      document.getElementById("cycleBadge").textContent = `CYCLES: ${cycles}`;
+    }
+    function blog(msg) {
+      const el = document.getElementById("bridgeLog");
+      el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent;
+    }
+    function readLogTail(lines = 25) {
+      return document.getElementById("log").textContent.split("\n").slice(0, lines).join("\n");
+    }
+
+    // Viewport-only JS fallback state (never modifies Wasm, ROM, RAM, or cycles).
+    const vpPreview = {
+      lines: [
+        "READY (ROM+WASM)",
+        "4: ",
+        "3: ",
+        "2: ",
+        "1: "
+      ],
+      entry: "",
+      lastNative: "",
+      lastKey: "",
+      pushLine(text) {
+        const clean = String(text || "").slice(0, 26);
+        this.lines.shift();
+        this.lines.push(clean);
+      },
+      recordKey(id) {
+        this.lastKey = id;
+        const k = KEY_BY_ID[id];
+        if (!k) return;
+        if (id === "enter") {
+          if (this.entry) {
+            this.pushLine(this.entry);
+            this.entry = "";
+          }
+        } else if (id === "back") {
+          this.entry = this.entry.slice(0, -1);
+        } else if (id === "del") {
+          this.entry = "";
+        } else if (id === "space") {
+          this.entry += " ";
+        } else if (k.label && k.label.length <= 2) {
+          this.entry += k.label;
+        }
+      },
+      recordNative(source) {
+        this.lastNative = String(source || "").trim();
+        if (this.lastNative) this.pushLine(this.lastNative);
+        this.entry = "";
+      }
+    };
+
+    function renderViewportFallback(ctx, canvas) {
+      ctx.fillStyle = "rgba(25,28,23,0.92)";
+      ctx.font = "bold 9px ui-monospace, monospace";
+      ctx.fillText(
+        `${isCoreReady() ? `ROM ${romVersion || "?"}+WASM` : "NO CORE"} | JS VP PREVIEW`,
+        14, 15
+      );
+      ctx.fillText(`CYC:${cycles}`, canvas.width - 78, 15);
+
+      ctx.strokeStyle = "rgba(25,28,23,0.35)";
+      ctx.beginPath();
+      ctx.moveTo(12, 20);
+      ctx.lineTo(canvas.width - 12, 20);
+      ctx.stroke();
+
+      ctx.font = "bold 12px ui-monospace, monospace";
+      const stackY = [46, 68, 90, 112];
+      const recent = vpPreview.lines.slice(-4);
+      for (let i = 0; i < 4; i++) {
+        const level = 4 - i;
+        ctx.fillText(`${level}: ${recent[i] || ""}`, 16, stackY[i]);
+      }
+
+      ctx.strokeStyle = "rgba(25,28,23,0.25)";
+      ctx.beginPath();
+      ctx.moveTo(12, 124);
+      ctx.lineTo(canvas.width - 12, 124);
+      ctx.stroke();
+      ctx.font = "bold 12px ui-monospace, monospace";
+      ctx.fillText(`> ${vpPreview.entry.slice(-22)}_`, 16, 143);
+
+      const menus = ["MTH", "PRG", "CST", "VAR", "STK", "NXT"];
+      const boxW = 48, gap = 5, startX = 14, y = 158;
+      ctx.font = "bold 9px ui-monospace, monospace";
+      menus.forEach((label, idx) => {
+        const x = startX + idx * (boxW + gap);
+        ctx.fillStyle = "rgba(25,28,23,0.86)";
+        ctx.fillRect(x, y, boxW, 18);
+        ctx.fillStyle = "#9ca881";
+        ctx.fillText(label, x + 14, y + 12);
+      });
+    }
+
+    // High-contrast caret-prefixed monospace output renderer (no cards)
+    function renderMessageNode(msg) {
+      const div = document.createElement("div");
+      div.className = `msg ${msg.role}`;
+
+      const head = document.createElement("div");
+      head.className = "msg-head";
+
+      const meta = document.createElement("div");
+      meta.className = "msg-meta";
+      meta.textContent = msg.meta;
+      head.appendChild(meta);
+
+      if (msg.exec && (msg.exec.type === "native" || msg.exec.type === "js")) {
+        const actions = document.createElement("div");
+        actions.className = "msg-actions";
+        const execBtn = document.createElement("button");
+        execBtn.type = "button";
+        execBtn.className = msg.exec.type === "native" ? "btn native" : "btn primary";
+        execBtn.textContent = msg.exec.type === "native" ? "Execute Native" : "Execute JS";
+        execBtn.addEventListener("click", () => executeCardAction(msg.exec));
+        actions.appendChild(execBtn);
+        head.appendChild(actions);
+      }
+
+      div.appendChild(head);
+
+      const linesWrap = document.createElement("div");
+      linesWrap.className = "msg-lines";
+      const rawText = String(msg.text ?? msg.content ?? "");
+      const lines = rawText.split("\n");
+      for (const line of lines) {
+        const row = document.createElement("div");
+        row.className = "msg-line";
+        const caret = document.createElement("span");
+        caret.className = "msg-caret";
+        caret.textContent = ">";
+        const body = document.createElement("span");
+        body.className = "msg-line-text";
+        body.textContent = line;
+        row.append(caret, body);
+        linesWrap.appendChild(row);
+      }
+
+      div.appendChild(linesWrap);
+      return div;
+    }
+
+    function renderActiveTabStream() {
+      const stream = document.getElementById("chatStream");
+      stream.innerHTML = "";
+      const list = tabHistories[activeTab] || [];
+      for (const msg of list) {
+        stream.appendChild(renderMessageNode(msg));
+      }
+      stream.scrollTop = stream.scrollHeight;
+    }
+
+    function switchTab(tab) {
+      if (!TABS.includes(tab)) return;
+      activeTab = tab;
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const isActive = btn.dataset.tab === tab;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", String(isActive));
+      });
+      const input = document.getElementById("chatInput");
+      if (tab === "agent") {
+        input.placeholder = "Agent tab: chat with Cal or request Native/JS. Ctrl/Cmd+Enter submits.";
+      } else if (tab === "native") {
+        input.placeholder = "Native tab: always executes UserRPL/SysRPL on ROM+Wasm. Ctrl/Cmd+Enter submits.";
+      } else {
+        input.placeholder = "JS tab: always executes JS against SN48GX. Ctrl/Cmd+Enter submits.";
+      }
+      renderActiveTabStream();
+    }
+
+    function appendChat(role, meta, text, opts = {}) {
+      const targetTab = TABS.includes(opts.tab) ? opts.tab : activeTab;
+      const entry = {
+        role,
+        meta,
+        text,
+        exec: opts.exec || null,
+        ts: Date.now()
+      };
+      tabHistories[targetTab].push(entry);
+      saveTabHistoryToDb(targetTab, tabHistories[targetTab]);
+      if (targetTab === activeTab) {
+        const stream = document.getElementById("chatStream");
+        stream.appendChild(renderMessageNode(entry));
+        stream.scrollTop = stream.scrollHeight;
+      }
+    }
+
+    function clearTabHistory(tab = activeTab) {
+      tabHistories[tab] = [];
+      saveTabHistoryToDb(tab, []);
+      if (tab === activeTab) renderActiveTabStream();
+    }
+
+    function saveSnapshot() {
+      snapshots.push({
+        ram: new Uint8Array(hw.ram),
+        bigCard: hw.bigCard ? new Uint8Array(hw.bigCard) : null,
+        registers: new Uint8Array(hw.registers),
+        cycles
+      });
+      if (snapshots.length > 10) snapshots.shift();
+    }
+
+    function undoSnapshot({ resync = true } = {}) {
+      const snap = snapshots.pop();
+      if (!snap) { log("No AI snapshot to undo."); return false; }
+      hw.ram.set(snap.ram);
+      hw.bigCard = snap.bigCard;
+      hw.registers.set(snap.registers);
+      cycles = snap.cycles;
+      if (resync) syncDisplayFromWasm();
+      renderLCD();
+      log("Restored hardware snapshot.");
+      return true;
+    }
+
+    function renderLCD() {
+      const canvas = document.getElementById("lcd");
+      const ctx = canvas.getContext("2d");
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, "#909d78"); grad.addColorStop(0.5, "#9ca881"); grad.addColorStop(1, "#a1ac86");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const useVpFallback = document.getElementById("vpFallback")?.checked;
+      if (useVpFallback && !hw.hasLiveDisplay()) {
+        renderViewportFallback(ctx, canvas);
+        return;
+      }
+
+      ctx.fillStyle = "rgba(25,28,23,0.92)";
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.fillText(isCoreReady() ? `ROM ${romVersion || "?"} + WASM` : "LOCKED (NO JS FALLBACK)", 16, 17);
+
+      const pitch = 2.35, ox = 16, oy = 25;
+      if (isCoreReady() && hw.hasLiveDisplay()) {
+        const px = hw.readScreenPixels();
+        let onCount = 0;
+        for (let y = 0; y < 64; y++) {
+          for (let x = 0; x < 131; x++) {
+            if (px[y * 131 + x]) {
+              onCount++;
+              ctx.fillRect(ox + x * pitch, oy + y * pitch, pitch - 0.25, pitch - 0.25);
+            }
+          }
+        }
+        if (onCount === 0) {
+          ctx.font = "bold 11px ui-monospace, monospace";
+          ctx.fillText("LIVE FB EMPTY (0 px on)", 18, 86);
+        }
+        return;
+      }
+
+      ctx.strokeStyle = "rgba(25,28,23,0.35)";
+      ctx.beginPath(); ctx.moveTo(14, 24); ctx.lineTo(canvas.width - 14, 24); ctx.stroke();
+
+      ctx.font = "bold 13px ui-monospace, monospace";
+      if (!wasmExports && hw.rom.length === 0) {
+        ctx.fillText("1. LOAD ./saturn_core.wasm", 18, 68);
+        ctx.fillText("2. LOAD 512K ROM IMAGE", 18, 94);
+        ctx.fillText("JS FALLBACK: DISABLED", 18, 130);
+      } else if (!wasmExports) {
+        ctx.fillText("ROM LOADED (v" + (romVersion || "?") + ")", 18, 68);
+        ctx.fillText("WAITING FOR saturn_core.wasm", 18, 94);
+      } else if (hw.rom.length === 0) {
+        ctx.fillText("WASM LOADED", 18, 68);
+        ctx.fillText("WAITING FOR 512K ROM", 18, 94);
+      } else {
+        ctx.fillText("ROM + WASM READY", 18, 68);
+        ctx.fillText(`CYCLES: ${cycles}`, 18, 94);
+        ctx.fillText("DISPLAY BIT OFF (reg[0x20]&8=0)", 18, 120);
+      }
+    }
+
+    function stepWasmCycles(count = 10000) {
+      assertCoreReady("stepCycles");
+      const steps = Math.max(1, Math.min(Math.floor(count / 4), 25000));
+      if (typeof wasmExports.step_n === "function") {
+        wasmExports.step_n(steps);
+        cycles = typeof wasmExports.read_cycles === "function"
+          ? wasmExports.read_cycles()
+          : cycles + steps * 4;
+      } else {
+        for (let i = 0; i < steps; i++) {
+          wasmExports.step_fetch_nibble();
+        }
+        cycles += steps * 4;
+      }
+      syncDisplayFromWasm();
+      renderLCD();
+      return cycles;
+    }
+
+    function pressKey(id, down = true) {
+      const el = document.querySelector(`[data-key="${id}"]`);
+      if (el) el.classList.toggle("active", down);
+      hw.setKey(id, down);
+
+      if (down) {
+        vpPreview.recordKey(id);
+        if (!isCoreReady()) {
+          log(`Key ${id} ignored: load ROM + ./saturn_core.wasm first.`);
+          renderLCD();
+          return;
+        }
+        try {
+          if (typeof wasmExports.set_key === "function") {
+            const k = KEY_BY_ID[id];
+            if (k && k.code !== null) {
+              wasmExports.set_key(k.code >> 4, hw.keyRows[k.code >> 4]);
+            }
+          }
+          wasmExports.step_fetch_nibble();
+          cycles = typeof wasmExports.read_cycles === "function"
+            ? wasmExports.read_cycles()
+            : cycles + 4;
+          syncDisplayFromWasm();
+        } catch (err) {
+          log(`Wasm step error on ${id}: ${err.message}`);
+        }
+        log(`Key: ${id} -> ROM+Wasm | cycles=${cycles}`);
+      } else if (wasmExports && typeof wasmExports.set_key === "function") {
+        const k = KEY_BY_ID[id];
+        if (k && k.code !== null) {
+          wasmExports.set_key(k.code >> 4, hw.keyRows[k.code >> 4]);
+        }
+      }
+      renderLCD();
+    }
+
+    function buildKeypad() {
+      const wrap = document.getElementById("keypad");
+      wrap.innerHTML = "";
+      KEY_ROWS.forEach((row, idx) => {
+        const rowEl = document.createElement("div");
+        rowEl.className = "key-row " + (idx === 4 ? "cols-enter" : idx >= 5 ? "cols-5" : "cols-6");
+        for (const k of row) {
+          const cell = document.createElement("div");
+          cell.className = "key-cell" + (k.span2 ? " span-2" : "");
+          const leg = document.createElement("div");
+          leg.className = "legends";
+          leg.innerHTML = `<span class="leg-l">${k.left ?? ""}</span><span class="leg-a">${k.alpha ?? ""}</span><span class="leg-r">${k.right ?? ""}</span>`;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "hp-key" + (k.menu ? " menu" : "");
+          btn.dataset.key = k.id;
+          btn.textContent = k.label;
+          btn.addEventListener("pointerdown", (e) => { e.preventDefault(); pressKey(k.id, true); });
+          btn.addEventListener("pointerup", () => pressKey(k.id, false));
+          btn.addEventListener("pointerleave", () => pressKey(k.id, false));
+          btn.addEventListener("pointercancel", () => pressKey(k.id, false));
+          cell.append(leg, btn);
+          rowEl.append(cell);
+        }
+        wrap.append(rowEl);
+      });
+    }
+
+    function getInterfaceSpec() {
+      return {
+        persona: CAL_PERSONA,
+        executionMode: "STRICT_ROM_WASM_ONLY_NO_JS_FALLBACK",
+        tabs: TABS,
+        surfaces: {
+          native: ["runNative(source, delayMs)", "encodeNative(source)"],
+          viewport: ["pressKey(id, down)", "pressKeys(ids, delayMs)", "readScreen()", "stepCycles(n)", "syncDisplay()", "saveSnapshot()", "undoSnapshot()"],
+          consoleLog: ["log(msg)", "readLog(lines)"],
+          chat: ["chat(role, meta, text, opts)", "clearChat(tab)", "switchTab(tab)"]
+        },
+        responseContract: {
+          reply: "string",
+          native: "optional UserRPL/SysRPL source executed via keystrokes on ROM+Wasm",
+          js: "optional JS snippet executed with SN48GX in scope",
+          defineFunctions: "optional [{ name, params, body }]"
+        }
+      };
+    }
+
+    async function runNativeOnCore(source, delayMs = 35, signal = null, chatTab = "native") {
+      assertCoreReady("runNative");
+      const trimmed = String(source || "").trim();
+      if (!trimmed) throw new Error("Empty native source.");
+      throwIfAborted(signal);
+      vpPreview.recordNative(trimmed);
+      saveSnapshot();
+      const keySeq = encodeNativeToKeyEvents(trimmed);
+      appendChat("ai-plan", "Cal // Native Queue", `Encoding ${trimmed.length} chars into ${keySeq.length} hardware keystrokes on ROM+Wasm.`, { tab: chatTab });
+      log(`NATIVE START (${keySeq.length} keys): ${trimmed}`);
+      for (const k of keySeq) {
+        throwIfAborted(signal);
+        pressKey(k, true);
+        await sleep(delayMs, signal);
+        pressKey(k, false);
+        await sleep(Math.max(15, Math.floor(delayMs / 2)), signal);
+      }
+      throwIfAborted(signal);
+      stepWasmCycles(4000);
+      const px = hw.hasLiveDisplay() ? hw.readScreenPixels() : null;
+      const onPx = px ? px.reduce((a, b) => a + b, 0) : 0;
+      const png = document.getElementById("lcd").toDataURL("image/png");
+      appendChat(
+        onPx > 0 || hw.hasLiveDisplay() ? "ai-pass" : "ai-warn",
+        "Cal // Native Sent",
+        `Sent ${keySeq.length} keystrokes & stepped ROM+Wasm (cycles=${cycles}, liveDisp=${hw.hasLiveDisplay()}, onPx=${onPx}, LCD PNG=${png.length} chars).`,
+        { tab: chatTab }
+      );
+      return { keysSent: keySeq.length, cycles, liveDisp: hw.hasLiveDisplay(), onPx, screenPngLength: png.length };
+    }
+
+    window.SN48GX = {
+      persona: CAL_PERSONA,
+      interfaceSpec: getInterfaceSpec,
+      encodeNative: encodeNativeToKeyEvents,
+      runNative: (source, delayMs = 35) => runNativeOnCore(source, delayMs, activeAbortCtrl?.signal || null, activeTab),
+      syncDisplay: () => { syncDisplayFromWasm(); renderLCD(); return { live: hw.hasLiveDisplay(), reg20: hw.registers[0x20] }; },
+      wasmInfo: () => {
+        const buf = getWasmMemoryBuffer();
+        return {
+          exports: Object.keys(wasmExports || {}),
+          memName: wasmExports?.mem ? "mem" : (wasmExports?.memory ? "memory" : null),
+          memBytes: buf?.byteLength || 0,
+          romMappedInWasm,
+          disp0: typeof wasmExports?.get_disp_regs === "function" ? wasmExports.get_disp_regs(0) : null
+        };
+      },
+      pressKey: (id, down = true) => {
+        if (down === false) { pressKey(id, false); return; }
+        pressKey(id, true);
+        setTimeout(() => pressKey(id, false), 60);
+      },
+      pressKeys: async (keys, delayMs = 70) => {
+        assertCoreReady("pressKeys");
+        for (const k of keys) { pressKey(k, true); await sleep(delayMs); pressKey(k, false); }
+      },
+      readScreen: () => document.getElementById("lcd").toDataURL("image/png"),
+      readLog: (lines = 25) => readLogTail(lines),
+      readState: () => ({
+        persona: CAL_PERSONA.name,
+        mode: "STRICT_ROM_WASM_ONLY",
+        activeTab,
+        coreReady: isCoreReady(),
+        cycles,
+        ramExpanded,
+        hasRom: hw.rom.length === 0x100000,
+        romMappedInWasm,
+        romVersion,
+        wasmReady: Boolean(wasmExports),
+        hasLiveDisplay: hw.hasLiveDisplay(),
+        reg20: hw.registers[0x20]
+      }),
+      log,
+      chat: (role, meta, text, opts) => appendChat(role, meta, text, opts),
+      clearChat: (tab = activeTab) => clearTabHistory(tab),
+      switchTab,
+      stepCycles: stepWasmCycles,
+      saveSnapshot,
+      undoSnapshot,
+      registerFunction: (name, params = [], body = "") => {
+        const fn = new Function(...params, `"use strict"; ${body}`);
+        customFunctions.set(name, { params, body, fn });
+        window.SN48GX[name] = fn;
+        return name;
+      }
+    };
+
+    async function loadRomBuffer(buf, label) {
+      const parsed = parseHP48GXRom(buf);
+      hw.rom = parsed.nibbles;
+      romVersion = parsed.version;
+      const romBadge = document.getElementById("romBadge");
+      romBadge.textContent = `ROM v${romVersion}`;
+      romBadge.className = "badge ok";
+      const mapped = mapRomIntoWasm();
+      syncDisplayFromWasm();
+      renderLCD();
+      log(`Loaded 512K ROM ${label} (v${romVersion}) | mappedInWasm=${mapped}.`);
+      appendChat("ai-pass", "Cal // ROM Ready", `Loaded ${label} (v${romVersion}, 1,048,576 nibbles, mappedInWasm=${mapped}).`, { tab: "agent" });
+    }
+
+    async function ensureWasmLoaded() {
+      if (wasmExports) return wasmExports;
+      if (location.protocol === "file:") {
+        const msg = "Cannot fetch ./saturn_core.wasm over file://. Serve over http://127.0.0.1 (no JS/stub fallback).";
+        document.getElementById("engineBadge").textContent = "WASM BLOCKED";
+        document.getElementById("engineBadge").className = "badge err";
+        appendChat("ai-err", "Cal // Wasm Error", msg, { tab: "agent" });
+        throw new Error(msg);
+      }
+      const wasmUrl = new URL("./saturn_core.wasm", document.baseURI);
+      const r = await fetch(wasmUrl, { cache: "no-store" });
+      if (!r.ok) {
+        const msg = `Failed to load ./saturn_core.wasm (HTTP ${r.status}). No JS/stub fallback enabled.`;
+        document.getElementById("engineBadge").textContent = "WASM MISSING";
+        document.getElementById("engineBadge").className = "badge err";
+        appendChat("ai-err", "Cal // Wasm Error", msg, { tab: "agent" });
+        throw new Error(msg);
+      }
+      const mod = await WebAssembly.instantiate(await r.arrayBuffer());
+      if (typeof mod.instance.exports.step_fetch_nibble !== "function") {
+        throw new Error("./saturn_core.wasm does not export step_fetch_nibble().");
+      }
+      wasmExports = mod.instance.exports;
+      document.getElementById("engineBadge").textContent = "WASM READY";
+      document.getElementById("engineBadge").className = "badge ok";
+      const mapped = mapRomIntoWasm();
+      const info = window.SN48GX.wasmInfo();
+      log(`Loaded ./saturn_core.wasm | exports=[${info.exports.join(", ")}] | mem=${info.memBytes}B | mappedInWasm=${mapped}`);
+      syncDisplayFromWasm();
+      renderLCD();
+      return wasmExports;
+    }
+
+    async function loadWasmAndPromptRom() {
+      try { await ensureWasmLoaded(); } catch (err) { log(`Wasm error: ${err.message}`); }
+      downloadAndPromptForRom();
+    }
+
+    async function executeJs(code, sourceLabel = "Draft JS", snapshot = true) {
+      if (snapshot) saveSnapshot();
+      const wrapped = code.includes("return") || code.includes("await")
+        ? `"use strict"; return (async () => { ${code} })();`
+        : `"use strict"; return (async () => { return (${code}); })();`;
+      let fn;
+      try {
+        fn = new Function("SN48GX", wrapped);
+      } catch (_) {
+        fn = new Function("SN48GX", `"use strict"; return (async () => { ${code} })();`);
+      }
+      const res = await fn(window.SN48GX);
+      log(`${sourceLabel} -> ${res === undefined ? "OK" : JSON.stringify(res)}`);
+      return res === undefined ? "OK" : JSON.stringify(res);
+    }
+
+    async function executeCardAction(exec) {
+      if (!exec || isTaskRunning) return;
+      const ctrl = new AbortController();
+      setTaskRunning(true, ctrl);
+      const badge = document.getElementById("agentBadge");
+      try {
+        if (exec.type === "native") {
+          switchTab("native");
+          badge.textContent = "NATIVE";
+          await runNativeOnCore(exec.code, 35, ctrl.signal, "native");
+        } else if (exec.type === "js") {
+          switchTab("js");
+          badge.textContent = "JS";
+          appendChat("tool", "Cal // Executed JS", exec.code, { tab: "js" });
+          const out = await executeJs(exec.code, "Agent Card JS", true);
+          appendChat("ai-pass", "Cal // JS Result", out, { tab: "js" });
+        }
+      } catch (err) {
+        const target = exec.type === "native" ? "native" : "js";
+        appendChat("ai-err", "Cal // Execution Error", err.name === "AbortError" ? "Aborted." : err.message, { tab: target });
+      } finally {
+        badge.textContent = "IDLE";
+        setTaskRunning(false);
+      }
+    }
+
+    async function runNativeTabSubmit(code, ctrl) {
+      appendChat("user", "You // Native", code, { tab: "native" });
+      await runNativeOnCore(code, 35, ctrl.signal, "native");
+    }
+
+    async function runJsTabSubmit(code, ctrl) {
+      throwIfAborted(ctrl.signal);
+      appendChat("tool", "You // JS", code, { tab: "js" });
+      const out = await executeJs(code, "JS Tab", true);
+      appendChat("ai-pass", "Cal // JS Result", out, { tab: "js" });
+    }
+
+    async function submitAgentTab(text, ctrl) {
+      const url = document.getElementById("agentUrl").value.trim();
+      if (!url) {
+        appendChat("ai-warn", "Cal // Agent", "Agent URL is empty.", { tab: "agent" });
+        return;
+      }
+      const history = tabHistories.agent;
+      history.push({ role: "user", content: text });
+      saveTabHistoryToDb("agent", history);
+      appendChat("user", "You", text, { tab: "agent" });
+
+      const badge = document.getElementById("agentBadge");
+      badge.textContent = "FETCHING";
+
+      const headers = { "Content-Type": "application/json" };
+      const token = document.getElementById("agentAuth").value.trim();
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const payload = {
+        persona: CAL_PERSONA,
+        systemPrompt: CAL_PERSONA.systemPrompt,
+        interfaceSpec: getInterfaceSpec(),
+        messages: history.map(m => ({ role: m.role === "agent" ? "assistant" : m.role, content: m.text || m.content || "" })),
+        state: window.SN48GX.readState(),
+        logTail: readLogTail(30),
+        screenPng: document.getElementById("includeScreen").checked ? window.SN48GX.readScreen() : null
+      };
+
+      const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(payload), signal: ctrl.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      if (Array.isArray(data.defineFunctions)) {
+        for (const def of data.defineFunctions) {
+          if (def?.name && typeof def.body === "string") {
+            window.SN48GX.registerFunction(def.name, def.params || [], def.body);
+            appendChat("tool", "Cal // Registered Fn", `SN48GX.${def.name}(${(def.params || []).join(", ")})`, { tab: "agent" });
+          }
+        }
+      }
+
+      const reply = data.reply ?? data.message ?? JSON.stringify(data);
+      appendChat("agent", "Cal", reply, { tab: "agent" });
+
+      if (typeof data.native === "string" && data.native.trim()) {
+        appendChat(
+          "ai-plan",
+          "Cal // Native Proposal",
+          data.native.trim(),
+          { tab: "agent", exec: { type: "native", code: data.native.trim() } }
+        );
+      }
+
+      if (typeof data.js === "string" && data.js.trim()) {
+        appendChat(
+          "tool",
+          "Cal // JS Proposal",
+          data.js.trim(),
+          { tab: "agent", exec: { type: "js", code: data.js.trim() } }
+        );
+      }
+    }
+
+    async function handleSubmitOrAbort() {
+      if (isTaskRunning) {
+        activeAbortCtrl?.abort();
+        return;
+      }
+      const input = document.getElementById("chatInput");
+      const code = input.value.trim();
+      if (!code) return;
+      input.value = "";
+
+      const ctrl = new AbortController();
+      setTaskRunning(true, ctrl);
+      const badge = document.getElementById("agentBadge");
+
+      try {
+        if (activeTab === "native") {
+          badge.textContent = "NATIVE";
+          await runNativeTabSubmit(code, ctrl);
+        } else if (activeTab === "js") {
+          badge.textContent = "JS";
+          await runJsTabSubmit(code, ctrl);
+        } else {
+          await submitAgentTab(code, ctrl);
+        }
+      } catch (err) {
+        const msg = err.name === "AbortError" ? "Aborted." : err.message;
+        appendChat("ai-err", `Cal // ${activeTab.toUpperCase()} Error`, msg, { tab: activeTab });
+        log(`${activeTab.toUpperCase()} ERROR: ${msg}`);
+      } finally {
+        badge.textContent = "IDLE";
+        setTaskRunning(false);
+      }
+    }
+
+    async function runVerifyCoreSuite() {
+      if (suiteRunning || isTaskRunning) return;
+      suiteRunning = true;
+      const ctrl = new AbortController();
+      setTaskRunning(true, ctrl);
+      document.getElementById("drawer").classList.remove("open");
+      document.getElementById("menuBtn").setAttribute("aria-expanded", "false");
+      const badge = document.getElementById("agentBadge");
+      badge.textContent = "VERIFYING";
+
+      try {
+        appendChat("ai-plan", "Cal // Verify", "Checking strict ROM + Wasm readiness, MMU mapping, and Wasm exports.", { tab: "agent" });
+        await ensureWasmLoaded();
+        assertCoreReady("Suite");
+        const info = window.SN48GX.wasmInfo();
+        saveSnapshot();
+        const beforeCycles = cycles;
+        stepWasmCycles(400);
+        const png = window.SN48GX.readScreen();
+        appendChat(
+          hw.hasLiveDisplay() ? "ai-pass" : "ai-warn",
+          "Cal // Verified",
+          `ROM v${romVersion} + Wasm active. exports=[${info.exports.join(", ")}] | mem=${info.memBytes}B | mapped=${romMappedInWasm} | cycles ${beforeCycles} -> ${cycles} | liveDisp=${hw.hasLiveDisplay()} (reg[0x20]=0x${hw.registers[0x20].toString(16)}) | PNG=${png.length} chars.`,
+          { tab: "agent" }
+        );
+        log(`VERIFY SUITE: ROM v${romVersion}, exports=${info.exports.join(",")}, liveDisp=${hw.hasLiveDisplay()}`);
+        undoSnapshot({ resync: true });
+      } catch (err) {
+        appendChat("ai-err", "Cal // Blocked", err.message, { tab: "agent" });
+        log(`VERIFY SUITE FAIL: ${err.message}`);
+      } finally {
+        suiteRunning = false;
+        badge.textContent = "IDLE";
+        setTaskRunning(false);
+      }
+    }
+
+    async function runNativeTestSuite() {
+      if (suiteRunning || isTaskRunning) return;
+      suiteRunning = true;
+      switchTab("native");
+      const ctrl = new AbortController();
+      setTaskRunning(true, ctrl);
+      document.getElementById("drawer").classList.remove("open");
+      document.getElementById("menuBtn").setAttribute("aria-expanded", "false");
+      const badge = document.getElementById("agentBadge");
+      badge.textContent = "NATIVE SUITE";
+
+      const cases = [
+        { name: "Smoke Arithmetic", code: "2 3 + 10 *" },
+        { name: "BCD Decimal Check", code: "0.1 0.2 +" },
+        { name: "UserRPL Program Block", code: "\\<< DUP * 1 + \\>>" },
+        { name: "Local Var Binding", code: "\\<< \\-> x y \\<< x y * x + \\>> \\>>" },
+        { name: "Quoted Algebraic", code: "'2*X+5'" }
+      ];
+
+      try {
+        await ensureWasmLoaded();
+        assertCoreReady("Native Test Suite");
+        saveSnapshot();
+
+        const info = window.SN48GX.wasmInfo();
+        appendChat(
+          "ai-plan",
+          "Cal // Native Suite",
+          `Running ${cases.length} native HP-48GX-style cases against ROM v${romVersion} + Wasm (exports: ${info.exports.join(", ") || "none"}, mapped=${romMappedInWasm}).`,
+          { tab: "native" }
+        );
+        log(`NATIVE SUITE START (${cases.length} cases)`);
+
+        for (let i = 0; i < cases.length; i++) {
+          throwIfAborted(ctrl.signal);
+          const tc = cases[i];
+          appendChat("ai-exec", `Cal // Case ${i + 1}/${cases.length}: ${tc.name}`, tc.code, { tab: "native" });
+          log(`CASE ${i + 1}: ${tc.name} -> ${tc.code}`);
+          const res = await runNativeOnCore(tc.code, 22, ctrl.signal, "native");
+          log(`CASE ${i + 1} OK: keys=${res.keysSent}, cycles=${res.cycles}, liveDisp=${res.liveDisp}, onPx=${res.onPx}`);
+          await sleep(140, ctrl.signal);
+        }
+
+        const hasDispGetter = typeof wasmExports.get_disp_regs === "function";
+        appendChat(
+          hasDispGetter || hw.hasLiveDisplay() ? "ai-pass" : "ai-warn",
+          "Cal // Suite Summary",
+          hasDispGetter
+            ? `Completed ${cases.length} native cases with live Wasm display registers (cycles=${cycles}).`
+            : `Completed ${cases.length} native cases (cycles=${cycles}). Note: saturn_core.wasm does not export get_disp_regs(); enable the Diagnostic checkbox in ☰ or add get_disp_regs() to Wasm to render the 131x64 framebuffer.`,
+          { tab: "native" }
+        );
+        log("NATIVE SUITE COMPLETE.");
+        snapshots.pop();
+        syncDisplayFromWasm();
+        renderLCD();
+      } catch (err) {
+        const msg = err.name === "AbortError" ? "Aborted." : err.message;
+        appendChat("ai-err", "Cal // Native Suite Failed", msg, { tab: "native" });
+        log(`NATIVE SUITE FAIL: ${msg}`);
+      } finally {
+        suiteRunning = false;
+        badge.textContent = "IDLE";
+        setTaskRunning(false);
+      }
+    }
+
+    const drawer = document.getElementById("drawer");
+    const menuBtn = document.getElementById("menuBtn");
+    menuBtn.addEventListener("click", () => {
+      const open = drawer.classList.toggle("open");
+      menuBtn.setAttribute("aria-expanded", String(open));
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("clearActiveTabBtn").addEventListener("click", () => clearTabHistory(activeTab));
+    document.getElementById("fontDecBtn").addEventListener("click", () => applyStreamFontSize(streamFontSize - 1));
+    document.getElementById("fontIncBtn").addEventListener("click", () => applyStreamFontSize(streamFontSize + 1));
+
+    document.getElementById("diagForceLcd").addEventListener("change", () => {
+      if (document.getElementById("diagForceLcd").checked) {
+        syncDisplayFromWasm();
+      } else if (typeof wasmExports?.get_disp_regs !== "function") {
+        hw.registers[0x20] &= ~0x8;
+      }
+      renderLCD();
+    });
+    document.getElementById("vpFallback").addEventListener("change", renderLCD);
+
+    document.getElementById("downloadRomBtn").addEventListener("click", () => requestLicenseAndRun(downloadAndPromptForRom));
+    document.getElementById("autoLoadBtn").addEventListener("click", () => requestLicenseAndRun(loadWasmAndPromptRom));
+    document.getElementById("drawerAutoLoadBtn").addEventListener("click", () => requestLicenseAndRun(loadWasmAndPromptRom));
+    document.getElementById("runSimSuiteBtn").addEventListener("click", runVerifyCoreSuite);
+    document.getElementById("runNativeSuiteBtn").addEventListener("click", runNativeTestSuite);
+    document.getElementById("copyAgentContractBtn").addEventListener("click", async () => {
+      const specText = JSON.stringify(getInterfaceSpec(), null, 2);
+      try {
+        await navigator.clipboard.writeText(specText);
+        appendChat("ai-pass", "Cal // Spec", "Copied Cal interface contract JSON to clipboard.");
+      } catch (_) {
+        appendChat("tool", "Cal // Spec", specText);
+      }
+    });
+    document.getElementById("memToggle").addEventListener("click", () => {
+      ramExpanded = !ramExpanded; hw.setCard(ramExpanded);
+      document.getElementById("memToggle").textContent = ramExpanded ? "256K RAM" : "128K RAM";
+    });
+    document.getElementById("port2Btn").addEventListener("click", () => {
+      if (hw.bigCard) { hw.setBigCard(null); log("Port 2 removed."); }
+      else { hw.setBigCard(new Uint8Array(Hardware.BIG_CARD_SIZE)); log("Port 2 4MB inserted."); }
+    });
+    document.getElementById("undoBtn").addEventListener("click", () => undoSnapshot({ resync: true }));
+    document.getElementById("typeBtn").addEventListener("click", async () => {
+      try { await runNativeOnCore(document.getElementById("rplText").value, 35, null, "native"); }
+      catch (err) { log(`NATIVE BLOCKED: ${err.message}`); appendChat("ai-err", "Cal // Core Locked", err.message, { tab: "native" }); }
+    });
+    document.getElementById("stepBtn").addEventListener("click", () => {
+      try { log(`Cycles: ${stepWasmCycles(10000)}`); }
+      catch (err) { log(`STEP BLOCKED: ${err.message}`); appendChat("ai-err", "Cal // Core Locked", err.message, { tab: "native" }); }
+    });
+    document.getElementById("submitBtn").addEventListener("click", handleSubmitOrAbort);
+    document.getElementById("chatInput").addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); handleSubmitOrAbort(); }
+    });
+    document.getElementById("clearChatBtn").addEventListener("click", () => clearTabHistory(activeTab));
+
+    let pollTimer = null;
+    async function pollBridge() {
+      const url = document.getElementById("bridgeUrl").value.trim();
+      if (!url) return;
+      try {
+        const r = await fetch(url);
+        if (!r.ok) { blog(`HTTP ${r.status}`); return; }
+        const cmd = await r.json();
+        if (cmd?.action === "press_keys") await window.SN48GX.pressKeys(cmd.keys || []);
+        else if (cmd?.action === "native") await runNativeOnCore(cmd.text || "", 35, null, "native");
+        else if (cmd?.action === "log") log(String(cmd.text || ""));
+        else if (cmd?.action === "chat") appendChat(cmd.role || "agent", cmd.meta || "Cal // Bridge", String(cmd.text || ""), { tab: "agent" });
+        if (cmd?.action) blog(`Ran ${cmd.action}`);
+      } catch (e) { blog(`Fetch error: ${e.message}`); }
+    }
+    document.getElementById("bridgeToggle").addEventListener("change", (e) => {
+      document.getElementById("bridgeState").textContent = e.target.checked ? "ON" : "OFF";
+      clearInterval(pollTimer);
+      if (e.target.checked) { pollBridge(); pollTimer = setInterval(pollBridge, 1200); }
+    });
+    document.getElementById("bridgeOnce").addEventListener("click", pollBridge);
+
+    const drop = document.getElementById("romDrop"), input = document.getElementById("romInput");
+    drop.addEventListener("click", () => input.click());
+    drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", async e => {
+      e.preventDefault();
+      drop.classList.remove("over");
+      const file = e.dataTransfer.files[0];
+      if (file) requestLicenseAndRun(() => handleRomFile(file));
+    });
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      if (file) requestLicenseAndRun(() => handleRomFile(file));
+    });
+    async function handleRomFile(file) {
+      try {
+        const buf = await file.arrayBuffer();
+        if (/\.zip$/i.test(file.name)) {
+          const extracted = await extractRomFromZip(buf);
+          await loadRomBuffer(extracted.buffer, `${file.name} -> ${extracted.name}`);
+        } else {
+          await loadRomBuffer(buf, file.name);
+        }
+      } catch (err) {
+        log(`ROM error: ${err.message}`);
+        appendChat("ai-err", "Cal // ROM Error", err.message, { tab: "agent" });
+      }
+    }
+
+    async function boot() {
+      buildKeypad();
+      updateSubmitButton();
+      applyStreamFontSize(streamFontSize);
+      for (const tab of TABS) {
+        const saved = await loadTabHistoryFromDb(tab);
+        tabHistories[tab] = saved;
+      }
+      if (tabHistories.agent.length === 0) {
+        appendChat(
+          "agent",
+          "Cal // System",
+          "Strict ROM + Wasm only mode is active—no JS stack/math fallback. Use Agent to request/draft Native or JS (cards get Execute buttons that switch to the relevant tab), or submit directly in Native / JS tabs.",
+          { tab: "agent" }
+        );
+      }
+      renderActiveTabStream();
+      renderLCD();
+    }
+
+    boot();
+  </script>
+</body>
+</html>

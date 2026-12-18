@@ -1,0 +1,58 @@
+name: Deploy SN48GX to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare static site artifact
+        run: |
+          mkdir -p _site
+          # Copy root web files (HTML, Wasm, CSS, JS, etc.) without hidden/repo metadata
+          find . -maxdepth 1 -type f \
+            ! -name '.*' \
+            ! -name '*.md' \
+            ! -name 'LICENSE*' \
+            -exec cp {} _site/ \;
+          # Copy subdirectories if you have any assets (skip .git, .github, _site)
+          for d in */; do
+            case "$d" in
+              .git/|.github/|_site/) continue ;;
+            esac
+            [ -d "$d" ] && cp -r "$d" "_site/$d"
+          done
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
